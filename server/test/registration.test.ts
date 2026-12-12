@@ -97,6 +97,25 @@ test('returns JSON errors for malformed and oversized registration bodies', asyn
   });
 });
 
+test('returns 415 for an unsupported JSON charset or content encoding', async (context) => {
+  await withTestServer(context, async ({ origin }) => {
+    const unsupportedHeaders: HeadersInit[] = [
+      { 'Content-Type': 'application/json; charset=iso-8859-1' },
+      { 'Content-Type': 'application/json', 'Content-Encoding': 'unsupported' },
+    ];
+
+    for (const headers of unsupportedHeaders) {
+      const response = await fetch(new URL(registrationPath, origin), {
+        method: 'POST', headers, body: '{}',
+      });
+
+      assert.equal(response.status, 415);
+      const { error } = await response.json();
+      assert.equal(error.code, 'UNSUPPORTED_MEDIA_TYPE');
+    }
+  });
+});
+
 test('public registration creates a regular user even if admin is requested', async (context) => {
   await withTestServer(context, async ({ origin, database }) => {
     const response = await postJson(origin, registrationPath, { ...registration, role: 'admin' });

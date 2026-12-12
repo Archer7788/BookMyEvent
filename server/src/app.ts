@@ -28,6 +28,10 @@ const handleError: ErrorRequestHandler = (error: unknown, _request, response, ne
     sendApiError(response, 413, 'PAYLOAD_TOO_LARGE', 'The request body exceeds 16 KB.');
     return;
   }
+  if (type === 'charset.unsupported' || type === 'encoding.unsupported') {
+    sendApiError(response, 415, 'UNSUPPORTED_MEDIA_TYPE', 'The JSON request uses an unsupported charset or content encoding.');
+    return;
+  }
 
   console.error('API request failed.', error instanceof Error ? error.message : error);
   sendApiError(response, 500, 'INTERNAL_ERROR', 'The request could not be completed.');
