@@ -13,5 +13,16 @@ export function initializeSchema(database: DatabaseSync): void {
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin'))
     ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS events (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      name TEXT NOT NULL,
+      venue TEXT NOT NULL,
+      category TEXT NOT NULL,
+      starts_at TEXT NOT NULL,
+      ticket_price_cents INTEGER NOT NULL CHECK (ticket_price_cents >= 0),
+      seats_available INTEGER NOT NULL CHECK (seats_available >= 0)
+    ) STRICT;
   `);
 }

@@ -57,6 +57,19 @@ test('requires a valid admin token before creating an event', async (context) =>
   });
 });
 
+test('allows an event with free tickets and no seats available', async (context) => {
+  await withTestServer(context, async ({ origin, database }) => {
+    seedTestUser(database, admin);
+    const input = { ...eventInput, ticketPrice: 0, seatsAvailable: 0 };
+    const response = await postJson(origin, eventsPath, input, await issueToken(admin.id));
+
+    assert.equal(response.status, 201);
+    const { event } = await response.json();
+    assert.equal(event.ticketPrice, 0);
+    assert.equal(event.seatsAvailable, 0);
+  });
+});
+
 test('rejects invalid event details without creating a record', async (context) => {
   await withTestServer(context, async ({ origin, database }) => {
     seedTestUser(database, admin);
@@ -68,6 +81,7 @@ test('rejects invalid event details without creating a record', async (context) 
       { ...eventInput, category: '' },
       { ...eventInput, startsAt: 'not-a-date' },
       { ...eventInput, startsAt: '2035-08-18T19:30:00' },
+      { ...eventInput, startsAt: '2035-02-30T19:30:00Z' },
       { ...eventInput, ticketPrice: -1 },
       { ...eventInput, ticketPrice: 1.234 },
       { ...eventInput, seatsAvailable: 1.5 },

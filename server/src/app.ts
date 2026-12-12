@@ -1,8 +1,10 @@
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
+import { createAuthGuards } from './auth/authorization.ts';
 import { createAuthRouter } from './auth/router.ts';
 import { createAccessTokenSigner } from './auth/token.ts';
 import { initializeSchema } from './database.ts';
+import { createEventsRouter } from './events/router.ts';
 import { sendApiError } from './http-errors.ts';
 
 interface AppOptions {
@@ -33,11 +35,13 @@ const handleError: ErrorRequestHandler = (error: unknown, _request, response, ne
 export function createApp({ database, jwtSecret }: AppOptions): Express {
   const issueAccessToken = createAccessTokenSigner(jwtSecret);
   initializeSchema(database);
+  const { requireAdmin } = createAuthGuards(database, jwtSecret);
 
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
   app.use('/api/auth', createAuthRouter(database, issueAccessToken));
+  app.use('/api/events', createEventsRouter(database, requireAdmin));
   app.use((_request, response) => {
     sendApiError(response, 404, 'NOT_FOUND', 'This endpoint was not found.');
   });
