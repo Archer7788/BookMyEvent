@@ -3,6 +3,10 @@ import type { TestContext } from 'node:test';
 import { issueTestAccessToken, postJson, seedTestUser, testUsers, withTestServer, type TestServer } from './test-server.ts';
 
 export const eventsPath = '/api/events';
+export function eventPath(id: string): string {
+  return `${eventsPath}/${encodeURIComponent(id)}`;
+}
+
 export const eventInput = {
   code: 'SUMMER-CONCERT-2035',
   name: 'Summer Concert',

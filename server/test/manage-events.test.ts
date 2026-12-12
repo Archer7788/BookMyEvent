@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createTestEvent, eventsPath, withEventUsers } from './event-fixtures.ts';
+import { createTestEvent, eventPath, eventsPath, withEventUsers } from './event-fixtures.ts';
 import { getWithToken, sendJson } from './test-server.ts';
-
-function eventPath(id: string): string {
-  return `${eventsPath}/${encodeURIComponent(id)}`;
-}
 
 function deleteEvent(origin: URL, path: string, token?: string): Promise<Response> {
   return fetch(new URL(path, origin), {
