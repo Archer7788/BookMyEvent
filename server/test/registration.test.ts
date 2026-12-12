@@ -1,25 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { jwtVerify } from 'jose';
-import { testJwtSecret, withTestServer } from './test-server.ts';
+import { postJson, verifyTestAccessToken, withTestServer } from './test-server.ts';
 
+const registrationPath = '/api/auth/register';
 const registration = {
   name: 'Mira Patel',
   email: 'mira@example.com',
   password: 'registration-test-password',
 };
 
-function register(origin: URL, body: object): Promise<Response> {
-  return fetch(new URL('/api/auth/register', origin), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-}
-
 test('registers a user, stores a password hash, and returns an access token', async (context) => {
   await withTestServer(context, async ({ origin, database }) => {
-    const response = await register(origin, registration);
+    const response = await postJson(origin, registrationPath, registration);
 
     assert.equal(response.status, 201);
     const { user, token } = await response.json();
@@ -30,11 +22,7 @@ test('registers a user, stores a password hash, and returns an access token', as
       email: registration.email,
       role: 'user',
     });
-    const { payload } = await jwtVerify(token, new TextEncoder().encode(testJwtSecret), {
-      algorithms: ['HS256'],
-      issuer: 'book-my-event',
-      audience: 'book-my-event',
-    });
+    const { payload } = await verifyTestAccessToken(token);
     assert.equal(payload.sub, user.id);
     assert.ok(typeof payload.exp === 'number' && typeof payload.iat === 'number');
     assert.equal(payload.exp - payload.iat, 3600);
@@ -52,11 +40,11 @@ test('registers a user, stores a password hash, and returns an access token', as
 
 test('rejects duplicate email addresses regardless of letter case', async (context) => {
   await withTestServer(context, async ({ origin }) => {
-    const first = await register(origin, registration);
+    const first = await postJson(origin, registrationPath, registration);
     assert.equal(first.status, 201);
     await first.json();
 
-    const duplicate = await register(origin, {
+    const duplicate = await postJson(origin, registrationPath, {
       ...registration,
       email: 'MIRA@EXAMPLE.COM',
     });
@@ -77,7 +65,7 @@ test('rejects invalid registration fields without creating a user', async (conte
     ];
 
     for (const invalidRegistration of invalidRegistrations) {
-      const response = await register(origin, invalidRegistration);
+      const response = await postJson(origin, registrationPath, invalidRegistration);
       assert.equal(response.status, 400);
       const { error } = await response.json();
       assert.equal(error.code, 'INVALID_REQUEST');
@@ -96,7 +84,7 @@ test('returns JSON errors for malformed and oversized registration bodies', asyn
     ];
 
     for (const request of requests) {
-      const response = await fetch(new URL('/api/auth/register', origin), {
+      const response = await fetch(new URL(registrationPath, origin), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: request.body,
@@ -111,7 +99,7 @@ test('returns JSON errors for malformed and oversized registration bodies', asyn
 
 test('public registration creates a regular user even if admin is requested', async (context) => {
   await withTestServer(context, async ({ origin, database }) => {
-    const response = await register(origin, { ...registration, role: 'admin' });
+    const response = await postJson(origin, registrationPath, { ...registration, role: 'admin' });
 
     assert.equal(response.status, 201);
     const { user } = await response.json();

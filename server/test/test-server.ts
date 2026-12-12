@@ -3,15 +3,32 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import type { TestContext } from 'node:test';
+import { jwtVerify } from 'jose';
 import { createApp } from '../src/app.ts';
 import { openDatabase } from '../src/database.ts';
 import { createTemporaryDatabasePath } from './temporary-database.ts';
 
-export const testJwtSecret = 'book-my-event-test-signing-secret';
+const testJwtSecret = 'book-my-event-test-signing-secret';
 
 interface TestServer {
   origin: URL;
   database: DatabaseSync;
+}
+
+export function postJson(origin: URL, path: string, body: object): Promise<Response> {
+  return fetch(new URL(path, origin), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export function verifyTestAccessToken(token: string) {
+  return jwtVerify(token, new TextEncoder().encode(testJwtSecret), {
+    algorithms: ['HS256'],
+    issuer: 'book-my-event',
+    audience: 'book-my-event',
+  });
 }
 
 export async function withTestServer(
