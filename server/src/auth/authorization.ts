@@ -10,7 +10,7 @@ export type AuthenticatedUser = {
   role: 'user' | 'admin';
 };
 
-interface AuthGuards {
+export interface AuthGuards {
   requireUser: RequestHandler;
   requireAdmin: RequestHandler;
 }

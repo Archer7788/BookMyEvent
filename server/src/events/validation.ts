@@ -1,4 +1,4 @@
-interface EventInput {
+export type EventDetails = {
   code: string;
   name: string;
   venue: string;
@@ -6,9 +6,9 @@ interface EventInput {
   startsAt: string;
   ticketPriceCents: number;
   seatsAvailable: number;
-}
+};
 
-type EventInputResult = { value: EventInput } | { error: string };
+type EventInputResult = { value: EventDetails } | { error: string };
 
 const timestampWithOffset = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 

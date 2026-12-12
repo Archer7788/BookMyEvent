@@ -35,13 +35,13 @@ const handleError: ErrorRequestHandler = (error: unknown, _request, response, ne
 export function createApp({ database, jwtSecret }: AppOptions): Express {
   const issueAccessToken = createAccessTokenSigner(jwtSecret);
   initializeSchema(database);
-  const { requireAdmin } = createAuthGuards(database, jwtSecret);
+  const authGuards = createAuthGuards(database, jwtSecret);
 
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
   app.use('/api/auth', createAuthRouter(database, issueAccessToken));
-  app.use('/api/events', createEventsRouter(database, requireAdmin));
+  app.use('/api/events', createEventsRouter(database, authGuards));
   app.use((_request, response) => {
     sendApiError(response, 404, 'NOT_FOUND', 'This endpoint was not found.');
   });

@@ -24,5 +24,7 @@ export function initializeSchema(database: DatabaseSync): void {
       ticket_price_cents INTEGER NOT NULL CHECK (ticket_price_cents >= 0),
       seats_available INTEGER NOT NULL CHECK (seats_available >= 0)
     ) STRICT;
+
+    CREATE INDEX IF NOT EXISTS events_by_start_time ON events (starts_at, id);
   `);
 }
