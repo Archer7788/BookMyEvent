@@ -109,6 +109,7 @@ export function createEventsRouter(database: DatabaseSync, { requireUser, requir
       const current = findActiveEvent.get(request.params.id) as EventRecord | undefined;
       if (!current) return { error: eventNotFound };
 
+      // Seat counts change through booking, cancellation, and seat additions.
       const input = readEventInput({ ...serializeEvent(current), ...changes, seatsAvailable: current.seatsAvailable });
       if ('error' in input) return { error: [400, 'INVALID_REQUEST', input.error] };
 

@@ -21,6 +21,7 @@ export const testUsers = {
 export interface TestServer {
   origin: URL;
   database: DatabaseSync;
+  filename: string;
 }
 
 export function getWithToken(origin: URL, path: string, token: string): Promise<Response> {
@@ -67,7 +68,8 @@ export async function withTestServer(
   run: (testServer: TestServer) => Promise<void>,
   createApplication: (database: DatabaseSync) => Express = (database) => createApp({ database, jwtSecret: testJwtSecret }),
 ): Promise<void> {
-  const database = openDatabase(createTemporaryDatabasePath(context));
+  const filename = createTemporaryDatabasePath(context);
+  const database = openDatabase(filename);
   try {
     const server = createServer(createApplication(database));
     try {
@@ -77,7 +79,7 @@ export async function withTestServer(
       const address = server.address();
       assert.ok(address && typeof address !== 'string');
       const origin = new URL(`http://127.0.0.1:${address.port}`);
-      await run({ origin, database });
+      await run({ origin, database, filename });
     } finally {
       if (server.listening) {
         const closed = once(server, 'close');

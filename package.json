@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node --experimental-strip-types --env-file-if-exists=.env server/src/index.ts",
+    "admin:grant": "node --experimental-strip-types --env-file-if-exists=.env server/src/auth/grant-admin.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test \"server/test/**/*.test.ts\"",
     "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-include=\"server/src/**/*.ts\" --test \"server/test/**/*.test.ts\""

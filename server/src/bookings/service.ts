@@ -77,6 +77,7 @@ export function createBookingService(database: DatabaseSync) {
       if (event.startsAt <= bookedAt) return { error: 'EVENT_STARTED' };
       if (tickets > event.seatsAvailable) return { error: 'INSUFFICIENT_SEATS' };
 
+      // Keep the price at purchase in the booking record.
       const totalPriceCents = event.ticketPriceCents * tickets;
       if (!Number.isSafeInteger(totalPriceCents)) return { error: 'BOOKING_TOTAL_TOO_LARGE' };
 

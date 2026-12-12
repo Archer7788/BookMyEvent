@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export function openDatabase(filename: string): DatabaseSync {
@@ -6,7 +8,14 @@ export function openDatabase(filename: string): DatabaseSync {
   return database;
 }
 
+export function openConfiguredDatabase(): DatabaseSync {
+  const filename = resolve(process.env.DATABASE_PATH ?? 'data/book-my-event.sqlite');
+  mkdirSync(dirname(filename), { recursive: true });
+  return openDatabase(filename);
+}
+
 export function runInWriteTransaction<T>(database: DatabaseSync, operation: () => T): T {
+  // Take the write lock before reading rows that the transaction will update.
   database.exec('BEGIN IMMEDIATE');
   try {
     const result = operation();
