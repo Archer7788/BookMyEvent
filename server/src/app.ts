@@ -1,11 +1,46 @@
-import express, { type Express } from 'express';
+import express, { type ErrorRequestHandler, type Express } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
+import { createAuthRouter } from './auth/router.ts';
+import { createAccessTokenSigner } from './auth/token.ts';
+import { initializeSchema } from './database.ts';
+import { sendApiError } from './http-errors.ts';
 
 interface AppOptions {
   database: DatabaseSync;
   jwtSecret: string;
 }
 
-export function createApp(_options: AppOptions): Express {
-  return express();
+const handleError: ErrorRequestHandler = (error: unknown, _request, response, next) => {
+  if (response.headersSent) {
+    next(error);
+    return;
+  }
+
+  const type = typeof error === 'object' && error !== null && 'type' in error ? error.type : undefined;
+  if (type === 'entity.parse.failed') {
+    sendApiError(response, 400, 'INVALID_REQUEST', 'The request body must contain valid JSON.');
+    return;
+  }
+  if (type === 'entity.too.large') {
+    sendApiError(response, 413, 'PAYLOAD_TOO_LARGE', 'The request body exceeds 16 KB.');
+    return;
+  }
+
+  console.error('API request failed.', error instanceof Error ? error.message : error);
+  sendApiError(response, 500, 'INTERNAL_ERROR', 'The request could not be completed.');
+};
+
+export function createApp({ database, jwtSecret }: AppOptions): Express {
+  const issueAccessToken = createAccessTokenSigner(jwtSecret);
+  initializeSchema(database);
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '16kb' }));
+  app.use('/api/auth', createAuthRouter(database, issueAccessToken));
+  app.use((_request, response) => {
+    sendApiError(response, 404, 'NOT_FOUND', 'This endpoint was not found.');
+  });
+  app.use(handleError);
+  return app;
 }

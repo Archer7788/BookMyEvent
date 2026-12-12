@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestServer } from './test-server.ts';
+import { jwtVerify } from 'jose';
+import { testJwtSecret, withTestServer } from './test-server.ts';
 
 const registration = {
   name: 'Mira Patel',
@@ -29,7 +30,14 @@ test('registers a user, stores a password hash, and returns an access token', as
       email: registration.email,
       role: 'user',
     });
-    assert.match(token, /^[\w-]+\.[\w-]+\.[\w-]+$/);
+    const { payload } = await jwtVerify(token, new TextEncoder().encode(testJwtSecret), {
+      algorithms: ['HS256'],
+      issuer: 'book-my-event',
+      audience: 'book-my-event',
+    });
+    assert.equal(payload.sub, user.id);
+    assert.ok(typeof payload.exp === 'number' && typeof payload.iat === 'number');
+    assert.equal(payload.exp - payload.iat, 3600);
 
     const savedUser = database.prepare(
       'SELECT id, name, email, role, password_hash FROM users WHERE id = ?',
@@ -77,6 +85,27 @@ test('rejects invalid registration fields without creating a user', async (conte
 
     const result = database.prepare('SELECT COUNT(*) AS count FROM users').get();
     assert.equal(result?.count, 0);
+  });
+});
+
+test('returns JSON errors for malformed and oversized registration bodies', async (context) => {
+  await withTestServer(context, async ({ origin }) => {
+    const requests = [
+      { body: '{"name":', status: 400, code: 'INVALID_REQUEST' },
+      { body: JSON.stringify({ name: 'a'.repeat(17 * 1024) }), status: 413, code: 'PAYLOAD_TOO_LARGE' },
+    ];
+
+    for (const request of requests) {
+      const response = await fetch(new URL('/api/auth/register', origin), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: request.body,
+      });
+
+      assert.equal(response.status, request.status);
+      const { error } = await response.json();
+      assert.equal(error.code, request.code);
+    }
   });
 });
 

@@ -7,6 +7,8 @@ import { createApp } from '../src/app.ts';
 import { openDatabase } from '../src/database.ts';
 import { createTemporaryDatabasePath } from './temporary-database.ts';
 
+export const testJwtSecret = 'book-my-event-test-signing-secret';
+
 interface TestServer {
   origin: URL;
   database: DatabaseSync;
@@ -18,7 +20,7 @@ export async function withTestServer(
 ): Promise<void> {
   const database = openDatabase(createTemporaryDatabasePath(context));
   try {
-    const app = createApp({ database, jwtSecret: 'book-my-event-test-signing-secret' });
+    const app = createApp({ database, jwtSecret: testJwtSecret });
     const server = createServer(app);
     try {
       server.listen(0, '127.0.0.1');
