@@ -6,13 +6,18 @@ import { SignJWT } from 'jose';
 import { createAuthGuards } from '../src/auth/authorization.ts';
 import { createAccessTokenSigner } from '../src/auth/token.ts';
 import { initializeSchema } from '../src/database.ts';
-import { seedTestUser, testJwtSecret, withTestServer } from './test-server.ts';
+import {
+  getWithToken,
+  issueTestAccessToken as issueToken,
+  seedTestUser,
+  testJwtSecret,
+  testUsers,
+  withTestServer,
+} from './test-server.ts';
 
 const protectedPath = '/test/protected';
 const adminPath = '/test/admin';
-const member = { id: 'member-id', name: 'Regular User', email: 'member@example.com', role: 'user' } as const;
-const admin = { id: 'admin-id', name: 'Event Admin', email: 'admin@example.com', role: 'admin' } as const;
-const issueToken = createAccessTokenSigner(testJwtSecret);
+const { admin, member } = testUsers;
 
 function createTestApplication(database: DatabaseSync) {
   initializeSchema(database);
@@ -28,10 +33,6 @@ function createTestApplication(database: DatabaseSync) {
     response.json({ user: response.locals.user });
   });
   return app;
-}
-
-function getWithToken(origin: URL, path: string, token: string): Promise<Response> {
-  return fetch(new URL(path, origin), { headers: { Authorization: `Bearer ${token}` } });
 }
 
 async function assertAccessError(response: Response, status: number, code: string): Promise<void> {

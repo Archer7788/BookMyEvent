@@ -1,21 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createAccessTokenSigner } from '../src/auth/token.ts';
-import { postJson, seedTestUser, testJwtSecret, withTestServer } from './test-server.ts';
+import { eventInput, eventsPath } from './event-fixtures.ts';
+import { issueTestAccessToken as issueToken, postJson, seedTestUser, testUsers, withTestServer } from './test-server.ts';
 
-const eventsPath = '/api/events';
-const issueToken = createAccessTokenSigner(testJwtSecret);
-const admin = { id: 'admin-id', name: 'Event Admin', email: 'admin@example.com', role: 'admin' } as const;
-const member = { id: 'member-id', name: 'Regular User', email: 'member@example.com', role: 'user' } as const;
-const eventInput = {
-  code: 'SUMMER-CONCERT-2035',
-  name: 'Summer Concert',
-  venue: 'City Hall',
-  category: 'concert',
-  startsAt: '2035-08-18T19:30:00+05:30',
-  ticketPrice: 29.95,
-  seatsAvailable: 120,
-};
+const { admin, member } = testUsers;
 
 async function assertDuplicateCode(response: Response): Promise<void> {
   assert.equal(response.status, 409);

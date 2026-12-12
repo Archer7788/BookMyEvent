@@ -7,14 +7,24 @@ import type { Express } from 'express';
 import { jwtVerify } from 'jose';
 import { createApp } from '../src/app.ts';
 import type { AuthenticatedUser } from '../src/auth/authorization.ts';
+import { createAccessTokenSigner } from '../src/auth/token.ts';
 import { openDatabase } from '../src/database.ts';
 import { createTemporaryDatabasePath } from './temporary-database.ts';
 
 export const testJwtSecret = 'book-my-event-test-signing-secret';
+export const issueTestAccessToken = createAccessTokenSigner(testJwtSecret);
+export const testUsers = {
+  admin: { id: 'admin-id', name: 'Event Admin', email: 'admin@example.com', role: 'admin' },
+  member: { id: 'member-id', name: 'Regular User', email: 'member@example.com', role: 'user' },
+} satisfies Record<string, AuthenticatedUser>;
 
 interface TestServer {
   origin: URL;
   database: DatabaseSync;
+}
+
+export function getWithToken(origin: URL, path: string, token: string): Promise<Response> {
+  return fetch(new URL(path, origin), { headers: { Authorization: `Bearer ${token}` } });
 }
 
 export function postJson(origin: URL, path: string, body: object, token?: string): Promise<Response> {
