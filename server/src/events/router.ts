@@ -4,21 +4,15 @@ import { Router } from 'express';
 import type { AuthGuards } from '../auth/authorization.ts';
 import { runInWriteTransaction } from '../database.ts';
 import { sendApiError } from '../http-errors.ts';
-import { readEventInput, readEventSearch, type EventDetails } from './validation.ts';
+import { eventColumns, serializeEvent, type EventRecord } from './event-record.ts';
+import { readEventInput, readEventSearch } from './validation.ts';
 
-type EventRecord = EventDetails & { id: string };
 type UpdateResult = { event: EventRecord } | { error: readonly [status: number, code: string, message: string] };
 
-const eventColumns = `id, code, name, venue, category, starts_at AS startsAt,
-                      ticket_price_cents AS ticketPriceCents, seats_available AS seatsAvailable`;
 const upcomingEvents = `SELECT ${eventColumns} FROM events WHERE deleted_at IS NULL AND starts_at > :now`;
 const startTimeOrder = 'ORDER BY starts_at ASC, id ASC';
 const eventNotFound = [404, 'EVENT_NOT_FOUND', 'This event was not found.'] as const;
 const duplicateCode = [409, 'EVENT_CODE_ALREADY_EXISTS', 'This event code is already in use.'] as const;
-
-function serializeEvent({ ticketPriceCents, ...event }: EventRecord) {
-  return { ...event, ticketPrice: ticketPriceCents / 100 };
-}
 
 export function createEventsRouter(database: DatabaseSync, { requireUser, requireAdmin }: AuthGuards): Router {
   database.function('event_search_text', { deterministic: true }, (value) => {

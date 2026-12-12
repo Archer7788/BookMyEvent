@@ -42,6 +42,19 @@ export function initializeSchema(database: DatabaseSync): void {
       ) STRICT;
 
       CREATE INDEX IF NOT EXISTS events_by_start_time ON events (starts_at, id);
+
+      CREATE TABLE IF NOT EXISTS bookings (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users (id),
+        event_id TEXT NOT NULL REFERENCES events (id),
+        tickets INTEGER NOT NULL CHECK (tickets > 0),
+        total_price_cents INTEGER NOT NULL CHECK (total_price_cents >= 0),
+        booked_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled'))
+      ) STRICT;
+
+      CREATE INDEX IF NOT EXISTS bookings_by_user_and_date ON bookings (user_id, booked_at DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS bookings_by_event_and_status ON bookings (event_id, status);
     `);
 
     const eventColumns = database.prepare('PRAGMA table_info(events)').all();

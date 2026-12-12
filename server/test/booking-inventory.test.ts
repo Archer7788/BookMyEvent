@@ -155,3 +155,16 @@ test('only lets an admin add a valid number of seats and returns the updated eve
     assert.equal(availableSeats(database, event.id), 5);
   });
 });
+
+test('reserves room for already booked seats when an admin adds capacity', async (context) => {
+  await withEventUsers(context, async ({ origin, database, adminToken, memberToken }) => {
+    const event = await createTestEvent(origin, adminToken, { seatsAvailable: 3 });
+    await bookTestTickets(origin, event.id, 1, memberToken);
+
+    const response = await postJson(origin, addSeatsPath(event.id), {
+      seats: Number.MAX_SAFE_INTEGER - 2,
+    }, adminToken);
+    await assertApiError(response, 409, 'SEAT_LIMIT_EXCEEDED');
+    assert.equal(availableSeats(database, event.id), 2);
+  });
+});

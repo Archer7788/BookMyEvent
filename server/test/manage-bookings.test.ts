@@ -107,3 +107,20 @@ test('refuses cancellation after the event starts without returning seats', asyn
     assert.equal(database.prepare('SELECT status FROM bookings WHERE id = ?').get(booking.id)?.status, 'confirmed');
   });
 });
+
+test('keeps a booking confirmed if returning its seats fails', async (context) => {
+  await withEventUsers(context, async ({ origin, database, adminToken, memberToken }) => {
+    const event = await createTestEvent(origin, adminToken, { seatsAvailable: 5 });
+    const booking = await bookTestTickets(origin, event.id, 2, memberToken);
+    database.exec(`
+      CREATE TRIGGER reject_seat_restore BEFORE UPDATE OF seats_available ON events
+      BEGIN
+        SELECT RAISE(ABORT, 'Simulated seat restore failure');
+      END;
+    `);
+
+    await assertApiError(await cancelTestBooking(origin, booking.id, memberToken), 500, 'INTERNAL_ERROR');
+    assert.equal(availableSeats(database, event.id), 3);
+    assert.equal(database.prepare('SELECT status FROM bookings WHERE id = ?').get(booking.id)?.status, 'confirmed');
+  });
+});

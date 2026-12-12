@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { createAuthGuards } from './auth/authorization.ts';
 import { createAuthRouter } from './auth/router.ts';
 import { createAccessTokenSigner } from './auth/token.ts';
+import { createBookingRouters } from './bookings/router.ts';
 import { initializeSchema } from './database.ts';
 import { createEventsRouter } from './events/router.ts';
 import { sendApiError } from './http-errors.ts';
@@ -36,12 +37,14 @@ export function createApp({ database, jwtSecret }: AppOptions): Express {
   const issueAccessToken = createAccessTokenSigner(jwtSecret);
   initializeSchema(database);
   const authGuards = createAuthGuards(database, jwtSecret);
+  const { eventActions, bookings } = createBookingRouters(database, authGuards);
 
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
   app.use('/api/auth', createAuthRouter(database, issueAccessToken));
-  app.use('/api/events', createEventsRouter(database, authGuards));
+  app.use('/api/events', createEventsRouter(database, authGuards), eventActions);
+  app.use('/api/bookings', bookings);
   app.use((_request, response) => {
     sendApiError(response, 404, 'NOT_FOUND', 'This endpoint was not found.');
   });
