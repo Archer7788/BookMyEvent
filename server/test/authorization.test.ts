@@ -6,20 +6,18 @@ import { SignJWT } from 'jose';
 import { createAuthGuards } from '../src/auth/authorization.ts';
 import { createAccessTokenSigner } from '../src/auth/token.ts';
 import { initializeSchema } from '../src/database.ts';
-import { testJwtSecret, withTestServer } from './test-server.ts';
+import { seedTestUser, testJwtSecret, withTestServer } from './test-server.ts';
 
 const protectedPath = '/test/protected';
 const adminPath = '/test/admin';
-const member = { id: 'member-id', name: 'Regular User', email: 'member@example.com', role: 'user' };
-const admin = { id: 'admin-id', name: 'Event Admin', email: 'admin@example.com', role: 'admin' };
+const member = { id: 'member-id', name: 'Regular User', email: 'member@example.com', role: 'user' } as const;
+const admin = { id: 'admin-id', name: 'Event Admin', email: 'admin@example.com', role: 'admin' } as const;
 const issueToken = createAccessTokenSigner(testJwtSecret);
 
 function createTestApplication(database: DatabaseSync) {
   initializeSchema(database);
-  const insertUser = database.prepare('INSERT INTO users (id, name, email, role, password_hash) VALUES (?, ?, ?, ?, ?)');
-  for (const account of [member, admin]) {
-    insertUser.run(account.id, account.name, account.email, account.role, 'unused-in-authorization-tests');
-  }
+  seedTestUser(database, member);
+  seedTestUser(database, admin);
 
   const { requireUser, requireAdmin } = createAuthGuards(database, testJwtSecret);
   const app = express();

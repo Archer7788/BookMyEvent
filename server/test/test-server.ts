@@ -6,6 +6,7 @@ import type { TestContext } from 'node:test';
 import type { Express } from 'express';
 import { jwtVerify } from 'jose';
 import { createApp } from '../src/app.ts';
+import type { AuthenticatedUser } from '../src/auth/authorization.ts';
 import { openDatabase } from '../src/database.ts';
 import { createTemporaryDatabasePath } from './temporary-database.ts';
 
@@ -16,12 +17,21 @@ interface TestServer {
   database: DatabaseSync;
 }
 
-export function postJson(origin: URL, path: string, body: object): Promise<Response> {
+export function postJson(origin: URL, path: string, body: object, token?: string): Promise<Response> {
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
   return fetch(new URL(path, origin), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
   });
+}
+
+export function seedTestUser(database: DatabaseSync, user: AuthenticatedUser): void {
+  database.prepare(`
+    INSERT INTO users (id, name, email, role, password_hash) VALUES (?, ?, ?, ?, ?)
+  `).run(user.id, user.name, user.email, user.role, 'unused-test-password-hash');
 }
 
 export function verifyTestAccessToken(token: string) {
