@@ -46,7 +46,9 @@ async function assertAccessError(response: Response, status: number, code: strin
 test('requires a bearer token on both protected and admin routes', async (context) => {
   await withTestServer(context, async ({ origin }) => {
     for (const path of [protectedPath, adminPath]) {
-      await assertAccessError(await fetch(new URL(path, origin)), 401, 'UNAUTHORIZED');
+      const response = await fetch(new URL(path, origin));
+      assert.equal(response.headers.get('www-authenticate'), 'Bearer');
+      await assertAccessError(response, 401, 'UNAUTHORIZED');
     }
 
     const basicAuth = await fetch(new URL(protectedPath, origin), {
@@ -56,21 +58,23 @@ test('requires a bearer token on both protected and admin routes', async (contex
   }, createTestApplication);
 });
 
-test('rejects malformed, expired, wrongly signed or unrecognized JWTs', async (context) => {
+test('rejects malformed JWTs and tokens with invalid signatures, claims, or user IDs', async (context) => {
   await withTestServer(context, async ({ origin }) => {
     const issuedAt = Math.floor(Date.now() / 1000) - 120;
-    const expired = await new SignJWT({})
+    const signingKey = new TextEncoder().encode(testJwtSecret);
+    const createMemberJwt = () => new SignJWT({})
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setIssuer('book-my-event')
       .setAudience('book-my-event')
       .setSubject(member.id)
-      .setIssuedAt(issuedAt)
-      .setExpirationTime(issuedAt + 60)
-      .sign(new TextEncoder().encode(testJwtSecret));
+      .setIssuedAt(issuedAt);
+
     const issueUntrustedToken = createAccessTokenSigner('book-my-event-alternate-test-signing-secret');
     const invalidTokens = [
       'not-a-jwt',
-      expired,
+      await createMemberJwt().setExpirationTime(issuedAt + 60).sign(signingKey),
+      await createMemberJwt().sign(signingKey),
+      await createMemberJwt().setAudience('unrelated-api').setExpirationTime(issuedAt + 600).sign(signingKey),
       await issueUntrustedToken(member.id),
       await issueToken('unknown-user-id'),
     ];

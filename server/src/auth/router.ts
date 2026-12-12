@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { sendApiError } from '../http-errors.ts';
+import type { AuthenticatedUser } from './authorization.ts';
 import { hashPassword, verifyPassword } from './password.ts';
 
 interface Credentials {
@@ -13,11 +14,7 @@ interface RegistrationInput extends Credentials {
   name: string;
 }
 
-type StoredUser = {
-  id: string;
-  name: string;
-  email: string;
-  role: 'user' | 'admin';
+type StoredUser = AuthenticatedUser & {
   password_hash: string;
 };
 
