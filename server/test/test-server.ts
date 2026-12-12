@@ -3,12 +3,13 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import type { TestContext } from 'node:test';
+import type { Express } from 'express';
 import { jwtVerify } from 'jose';
 import { createApp } from '../src/app.ts';
 import { openDatabase } from '../src/database.ts';
 import { createTemporaryDatabasePath } from './temporary-database.ts';
 
-const testJwtSecret = 'book-my-event-test-signing-secret';
+export const testJwtSecret = 'book-my-event-test-signing-secret';
 
 interface TestServer {
   origin: URL;
@@ -34,11 +35,11 @@ export function verifyTestAccessToken(token: string) {
 export async function withTestServer(
   context: TestContext,
   run: (testServer: TestServer) => Promise<void>,
+  createApplication: (database: DatabaseSync) => Express = (database) => createApp({ database, jwtSecret: testJwtSecret }),
 ): Promise<void> {
   const database = openDatabase(createTemporaryDatabasePath(context));
   try {
-    const app = createApp({ database, jwtSecret: testJwtSecret });
-    const server = createServer(app);
+    const server = createServer(createApplication(database));
     try {
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
