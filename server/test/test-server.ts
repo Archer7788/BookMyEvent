@@ -18,7 +18,7 @@ export const testUsers = {
   member: { id: 'member-id', name: 'Regular User', email: 'member@example.com', role: 'user' },
 } satisfies Record<string, AuthenticatedUser>;
 
-interface TestServer {
+export interface TestServer {
   origin: URL;
   database: DatabaseSync;
 }
@@ -27,15 +27,25 @@ export function getWithToken(origin: URL, path: string, token: string): Promise<
   return fetch(new URL(path, origin), { headers: { Authorization: `Bearer ${token}` } });
 }
 
-export function postJson(origin: URL, path: string, body: object, token?: string): Promise<Response> {
+export function sendJson(
+  origin: URL,
+  path: string,
+  method: 'POST' | 'PUT',
+  body: object,
+  token?: string,
+): Promise<Response> {
   const headers = new Headers({ 'Content-Type': 'application/json' });
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
   return fetch(new URL(path, origin), {
-    method: 'POST',
+    method,
     headers,
     body: JSON.stringify(body),
   });
+}
+
+export function postJson(origin: URL, path: string, body: object, token?: string): Promise<Response> {
+  return sendJson(origin, path, 'POST', body, token);
 }
 
 export function seedTestUser(database: DatabaseSync, user: AuthenticatedUser): void {

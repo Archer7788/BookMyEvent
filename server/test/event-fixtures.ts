@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { postJson } from './test-server.ts';
+import type { TestContext } from 'node:test';
+import { issueTestAccessToken, postJson, seedTestUser, testUsers, withTestServer, type TestServer } from './test-server.ts';
 
 export const eventsPath = '/api/events';
 export const eventInput = {
@@ -13,6 +14,27 @@ export const eventInput = {
 };
 
 type CreatedEvent = typeof eventInput & { id: string };
+
+interface EventTestServer extends TestServer {
+  adminToken: string;
+  memberToken: string;
+}
+
+export function withEventUsers(
+  context: TestContext,
+  run: (testServer: EventTestServer) => Promise<void>,
+): Promise<void> {
+  return withTestServer(context, async (testServer) => {
+    const { admin, member } = testUsers;
+    seedTestUser(testServer.database, admin);
+    seedTestUser(testServer.database, member);
+    const [adminToken, memberToken] = await Promise.all([
+      issueTestAccessToken(admin.id),
+      issueTestAccessToken(member.id),
+    ]);
+    await run({ ...testServer, adminToken, memberToken });
+  });
+}
 
 export async function createTestEvent(
   origin: URL,
