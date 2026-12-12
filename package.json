@@ -1,0 +1,9 @@
+{
+  "name": "book-my-event",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An event ticket booking system.",
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}
