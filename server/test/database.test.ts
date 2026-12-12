@@ -1,17 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { openDatabase } from '../src/database.ts';
+import { createTemporaryDatabasePath } from './temporary-database.ts';
 
 test('saved records survive closing and reopening the database', (context) => {
-  const directory = mkdtempSync(join(tmpdir(), 'book-my-event-persistence-'));
-  const filename = join(directory, 'events.sqlite');
-  context.after(() => {
-    rmSync(filename, { force: true });
-    rmdirSync(directory);
-  });
+  const filename = createTemporaryDatabasePath(context);
 
   const database = openDatabase(filename);
   try {
