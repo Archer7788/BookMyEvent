@@ -8,6 +8,7 @@ export function createEventsRouter(database: DatabaseSync, requireAdmin: Request
   const insertEvent = database.prepare(`
     INSERT INTO events (id, code, name, venue, category, starts_at, ticket_price_cents, seats_available)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (code) DO NOTHING
   `);
 
   const router = Router();
@@ -20,7 +21,7 @@ export function createEventsRouter(database: DatabaseSync, requireAdmin: Request
 
     const id = randomUUID();
     const { ticketPriceCents, ...details } = input.value;
-    insertEvent.run(
+    const { changes } = insertEvent.run(
       id,
       details.code,
       details.name,
@@ -30,6 +31,11 @@ export function createEventsRouter(database: DatabaseSync, requireAdmin: Request
       ticketPriceCents,
       details.seatsAvailable,
     );
+
+    if (changes === 0) {
+      sendApiError(response, 409, 'EVENT_CODE_ALREADY_EXISTS', 'This event code is already in use.');
+      return;
+    }
 
     response.status(201).json({ event: { id, ...details, ticketPrice: ticketPriceCents / 100 } });
   });
