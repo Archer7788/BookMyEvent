@@ -17,6 +17,13 @@ const eventInput = {
   seatsAvailable: 120,
 };
 
+async function assertDuplicateCode(response: Response): Promise<void> {
+  assert.equal(response.status, 409);
+  const { error } = await response.json();
+  assert.equal(error.code, 'EVENT_CODE_ALREADY_EXISTS');
+  assert.match(error.message, /event code/i);
+}
+
 test('allows an admin to create an event and persists its details in SQLite', async (context) => {
   await withTestServer(context, async ({ origin, database }) => {
     seedTestUser(database, admin);
@@ -37,6 +44,61 @@ test('allows an admin to create an event and persists its details in SQLite', as
     const { ticketPriceCents, ...storedDetails } = storedEvent;
     assert.equal(ticketPriceCents, 2995);
     assert.deepEqual({ ...storedDetails, ticketPrice: Number(ticketPriceCents) / 100 }, expectedEvent);
+  });
+});
+
+test('rejects duplicate event codes and preserves the original event', async (context) => {
+  await withTestServer(context, async ({ origin, database }) => {
+    seedTestUser(database, admin);
+    const token = await issueToken(admin.id);
+    const created = await postJson(origin, eventsPath, eventInput, token);
+    assert.equal(created.status, 201);
+    const { event } = await created.json();
+
+    const duplicateCodes = [eventInput.code, ` ${eventInput.code.toLowerCase()} `];
+    for (const code of duplicateCodes) {
+      const duplicate = await postJson(origin, eventsPath, {
+        ...eventInput,
+        code,
+        name: 'Different Concert',
+        ticketPrice: 10,
+        seatsAvailable: 15,
+      }, token);
+      await assertDuplicateCode(duplicate);
+    }
+
+    const savedEvents = database.prepare(`
+      SELECT id, code, name, ticket_price_cents AS ticketPriceCents, seats_available AS seatsAvailable
+      FROM events
+    `).all();
+    assert.deepEqual(savedEvents.map((row) => ({ ...row })), [{
+      id: event.id,
+      code: eventInput.code,
+      name: eventInput.name,
+      ticketPriceCents: 2995,
+      seatsAvailable: eventInput.seatsAvailable,
+    }]);
+  });
+});
+
+test('creates only one event when concurrent requests use the same code', async (context) => {
+  await withTestServer(context, async ({ origin, database }) => {
+    seedTestUser(database, admin);
+    const token = await issueToken(admin.id);
+    const responses = await Promise.all([
+      postJson(origin, eventsPath, { ...eventInput, name: 'Summer Concert Matinee' }, token),
+      postJson(origin, eventsPath, { ...eventInput, name: 'Summer Concert Evening' }, token),
+    ]);
+
+    assert.deepEqual(responses.map((response) => response.status).sort((a, b) => a - b), [201, 409]);
+    const created = responses.find((response) => response.status === 201);
+    const duplicate = responses.find((response) => response.status === 409);
+    assert.ok(created && duplicate);
+
+    await assertDuplicateCode(duplicate);
+    const { event } = await created.json();
+    const savedEvents = database.prepare('SELECT id, name FROM events').all();
+    assert.deepEqual(savedEvents.map((row) => ({ ...row })), [{ id: event.id, name: event.name }]);
   });
 });
 
