@@ -1,0 +1,100 @@
+@import '@fontsource-variable/dm-sans';
+@import '@fontsource-variable/space-grotesk';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'DM Sans Variable', sans-serif;
+  --font-display: 'Space Grotesk Variable', sans-serif;
+  --color-canvas: #faf8f5;
+  --color-ink: #21192e;
+  --color-muted: #655c70;
+  --color-line: #e5dfe9;
+  --color-brand: #6133df;
+  --color-brand-dark: #4d20b8;
+  --color-mist: #f0eafd;
+  --color-danger: #a12642;
+}
+
+@layer base {
+  body {
+    min-width: 320px;
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  .field {
+    min-height: 3.125rem;
+    width: 100%;
+    border: 1px solid var(--color-line);
+    border-radius: 0.875rem;
+    background: white;
+    padding: 0.75rem 0.9rem;
+    font-size: 1rem;
+  }
+
+  .field::placeholder {
+    color: #777081;
+  }
+
+  .button-primary,
+  .button-secondary {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.875rem;
+    padding: 0.625rem 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  .button-primary {
+    background: var(--color-brand);
+    color: white;
+  }
+
+  .button-primary:hover:not(:disabled) {
+    background: var(--color-brand-dark);
+  }
+
+  .button-secondary {
+    border: 1px solid var(--color-line);
+    background: white;
+    color: var(--color-ink);
+  }
+
+  .button-secondary:hover:not(:disabled) {
+    border-color: var(--color-brand);
+    background: var(--color-mist);
+  }
+
+  .button-primary:disabled,
+  .button-secondary:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .welcome-overlay {
+    background: linear-gradient(180deg, #180d3310 15%, #170c3380 63%, #160b31f2 100%);
+  }
+
+  @media (min-width: 64rem) {
+    .welcome-photo {
+      background-image: url('/images/welcome-concert.png');
+      background-position: 50% 45%;
+      background-size: cover;
+    }
+  }
+}
