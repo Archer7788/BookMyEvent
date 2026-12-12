@@ -2,31 +2,48 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { sendApiError } from '../http-errors.ts';
-import { hashPassword } from './password.ts';
+import { hashPassword, verifyPassword } from './password.ts';
 
-interface RegistrationInput {
-  name: string;
+interface Credentials {
   email: string;
   password: string;
 }
 
-function readRegistrationInput(body: unknown): RegistrationInput | null {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+interface RegistrationInput extends Credentials {
+  name: string;
+}
 
-  const value = body as Record<string, unknown>;
-  if (typeof value.name !== 'string' || typeof value.email !== 'string' || typeof value.password !== 'string') {
-    return null;
-  }
+type StoredUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: 'user' | 'admin';
+  password_hash: string;
+};
 
-  const name = value.name.trim();
-  const email = value.email.trim().toLowerCase();
-  const password = value.password;
+function isJsonObject(body: unknown): body is Record<string, unknown> {
+  return typeof body === 'object' && body !== null && !Array.isArray(body);
+}
 
-  if (name.length === 0 || name.length > 100) return null;
+function readCredentials(body: unknown): Credentials | null {
+  if (!isJsonObject(body) || typeof body.email !== 'string' || typeof body.password !== 'string') return null;
+
+  const email = body.email.trim().toLowerCase();
+  const password = body.password;
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
-  if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 1024) return null;
+  if (password.length === 0 || Buffer.byteLength(password, 'utf8') > 1024) return null;
 
-  return { name, email, password };
+  return { email, password };
+}
+
+function readRegistrationInput(body: unknown): RegistrationInput | null {
+  if (!isJsonObject(body) || typeof body.name !== 'string') return null;
+
+  const name = body.name.trim();
+  const credentials = readCredentials(body);
+  if (!credentials || name.length === 0 || name.length > 100 || credentials.password.length < 8) return null;
+
+  return { name, ...credentials };
 }
 
 export function createAuthRouter(
@@ -39,6 +56,9 @@ export function createAuthRouter(
     VALUES (?, ?, ?, ?)
     ON CONFLICT (email) DO NOTHING
     RETURNING id, name, email, role
+  `);
+  const findUserByEmail = database.prepare(`
+    SELECT id, name, email, role, password_hash FROM users WHERE email = ?
   `);
 
   router.post('/register', async (request, response) => {
@@ -64,6 +84,25 @@ export function createAuthRouter(
     }
 
     response.status(201).json({ user, token });
+  });
+
+  router.post('/login', async (request, response) => {
+    const credentials = readCredentials(request.body);
+    if (!credentials) {
+      sendApiError(response, 400, 'INVALID_REQUEST', 'Enter a valid email address and password.');
+      return;
+    }
+
+    const storedUser = findUserByEmail.get(credentials.email) as StoredUser | undefined;
+    const matches = await verifyPassword(credentials.password, storedUser?.password_hash);
+    if (!storedUser || !matches) {
+      sendApiError(response, 401, 'INVALID_CREDENTIALS', 'The email or password is incorrect.');
+      return;
+    }
+
+    const { id, name, email, role } = storedUser;
+    const token = await issueAccessToken(id);
+    response.status(200).json({ user: { id, name, email, role }, token });
   });
 
   return router;
