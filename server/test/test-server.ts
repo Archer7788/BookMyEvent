@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { DatabaseSync } from 'node:sqlite';
+import type { TestContext } from 'node:test';
+import { createApp } from '../src/app.ts';
+import { openDatabase } from '../src/database.ts';
+import { createTemporaryDatabasePath } from './temporary-database.ts';
+
+interface TestServer {
+  origin: URL;
+  database: DatabaseSync;
+}
+
+export async function withTestServer(
+  context: TestContext,
+  run: (testServer: TestServer) => Promise<void>,
+): Promise<void> {
+  const database = openDatabase(createTemporaryDatabasePath(context));
+  try {
+    const app = createApp({ database, jwtSecret: 'book-my-event-test-signing-secret' });
+    const server = createServer(app);
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+
+      const address = server.address();
+      assert.ok(address && typeof address !== 'string');
+      const origin = new URL(`http://127.0.0.1:${address.port}`);
+      await run({ origin, database });
+    } finally {
+      if (server.listening) {
+        const closed = once(server, 'close');
+        server.close();
+        server.closeAllConnections();
+        await closed;
+      }
+    }
+  } finally {
+    database.close();
+  }
+}
