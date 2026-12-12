@@ -3,7 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "description": "An event ticket booking system.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test \"server/test/**/*.test.ts\"",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-include=\"server/src/**/*.ts\" --test \"server/test/**/*.test.ts\""
+  },
   "engines": {
     "node": ">=22.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
   }
 }
