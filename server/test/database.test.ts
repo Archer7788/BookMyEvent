@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openDatabase } from '../src/database.ts';
+import { initializeSchema, openDatabase } from '../src/database.ts';
 import { createTemporaryDatabasePath } from './temporary-database.ts';
 
 test('saved records survive closing and reopening the database', (context) => {
@@ -20,5 +20,35 @@ test('saved records survive closing and reopening the database', (context) => {
     assert.equal(record?.name, 'Community concert');
   } finally {
     reopenedDatabase.close();
+  }
+});
+
+test('adds event deletion support to an existing database without losing events', (context) => {
+  const database = openDatabase(createTemporaryDatabasePath(context));
+  try {
+    database.exec(`
+      CREATE TABLE events (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        venue TEXT NOT NULL,
+        category TEXT NOT NULL,
+        starts_at TEXT NOT NULL,
+        ticket_price_cents INTEGER NOT NULL CHECK (ticket_price_cents >= 0),
+        seats_available INTEGER NOT NULL CHECK (seats_available >= 0)
+      ) STRICT;
+
+      INSERT INTO events VALUES (
+        'old-event', 'OLD-CONCERT', 'Existing Concert', 'Hall', 'concert', '2035-06-01T12:00:00.000Z', 2500, 40
+      );
+    `);
+
+    initializeSchema(database);
+    initializeSchema(database);
+
+    const row = database.prepare('SELECT code, deleted_at, seats_available FROM events WHERE id = ?').get('old-event');
+    assert.deepEqual({ ...row }, { code: 'OLD-CONCERT', deleted_at: null, seats_available: 40 });
+  } finally {
+    database.close();
   }
 });

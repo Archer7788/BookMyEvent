@@ -14,7 +14,7 @@ test('searches upcoming events by text, category, inclusive date and price range
       startsAt: new Date(now + dayInMilliseconds).toISOString(),
     });
     const workshop = await createTestEvent(origin, adminToken, {
-      code: 'JAZZ-WORKSHOP', name: 'Jazz 100% Workshop', venue: 'Library Annex', category: 'conference',
+      code: 'JAZZ-WORKSHOP', name: 'Jazz 100% Café Workshop', venue: 'Library Annex', category: 'conference',
       startsAt: new Date(now + 2 * dayInMilliseconds).toISOString(), ticketPrice: 10, seatsAvailable: 0,
     });
     const theatre = await createTestEvent(origin, adminToken, {
@@ -30,9 +30,11 @@ test('searches upcoming events by text, category, inclusive date and price range
       [{}, [concert, workshop, theatre]],
       [{ name: ' JAZZ ' }, [concert, workshop]],
       [{ name: '%' }, [workshop]],
+      [{ name: 'CAFÉ' }, [workshop]],
       [{ venue: 'rIvEr' }, [concert, theatre]],
       [{ category: 'CONCERT' }, [concert]],
       [{ from: concert.startsAt, to: workshop.startsAt }, [concert, workshop]],
+      [{ from: workshop.startsAt.slice(0, 10), to: workshop.startsAt.slice(0, 10) }, [workshop]],
       [{ minPrice: '10', maxPrice: '20.50' }, [concert, workshop]],
       [{ name: 'city', venue: 'river', category: 'theatre', from: concert.startsAt, minPrice: '25' }, [theatre]],
       [{ name: 'no matching name' }, []],

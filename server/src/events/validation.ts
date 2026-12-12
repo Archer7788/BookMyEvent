@@ -10,7 +10,20 @@ export type EventDetails = {
 
 type EventInputResult = { value: EventDetails } | { error: string };
 
+type EventSearchFilters = {
+  name: string | null;
+  venue: string | null;
+  category: string | null;
+  from: string | null;
+  to: string | null;
+  minPriceCents: number | null;
+  maxPriceCents: number | null;
+};
+
+type EventSearchResult = { value: EventSearchFilters } | { error: string };
+
 const timestampWithOffset = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+const searchFields = ['name', 'venue', 'category', 'from', 'to', 'minPrice', 'maxPrice'] as const;
 
 function readText(value: unknown, maxLength: number): string | null {
   if (typeof value !== 'string') return null;
@@ -66,4 +79,55 @@ export function readEventInput(body: unknown): EventInputResult {
   }
 
   return { value: { code, name, venue, category, startsAt, ticketPriceCents, seatsAvailable } };
+}
+
+function readDateFilter(value: string | undefined, timeOfDay: string): string | null {
+  if (value === undefined) return null;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  return readTimestamp(dateOnly ? `${value}T${timeOfDay}Z` : value);
+}
+
+function readPriceFilter(value: string | undefined): number | null {
+  if (value === undefined || !/^\d+(?:\.\d{1,2})?$/.test(value)) return null;
+  return readPriceCents(Number(value));
+}
+
+export function readEventSearch(query: Record<string, unknown>): EventSearchResult {
+  const filters: Partial<Record<(typeof searchFields)[number], string>> = {};
+  for (const field of searchFields) {
+    const value = query[field];
+    if (value === undefined) continue;
+    if (typeof value !== 'string') return { error: `Provide at most one value for ${field}.` };
+
+    const trimmed = value.trim();
+    if (trimmed) filters[field] = trimmed;
+  }
+
+  const from = readDateFilter(filters.from, '00:00:00.000');
+  const to = readDateFilter(filters.to, '23:59:59.999');
+  if ((filters.from && !from) || (filters.to && !to)) {
+    return { error: 'Enter valid dates or ISO 8601 timestamps for from and to.' };
+  }
+  if (from && to && from > to) return { error: 'The from date must be on or before the to date.' };
+
+  const minPriceCents = readPriceFilter(filters.minPrice);
+  const maxPriceCents = readPriceFilter(filters.maxPrice);
+  if ((filters.minPrice && minPriceCents === null) || (filters.maxPrice && maxPriceCents === null)) {
+    return { error: 'Enter nonnegative prices with up to two decimal places.' };
+  }
+  if (minPriceCents !== null && maxPriceCents !== null && minPriceCents > maxPriceCents) {
+    return { error: 'The minimum price cannot exceed the maximum price.' };
+  }
+
+  return {
+    value: {
+      name: filters.name ?? null,
+      venue: filters.venue ?? null,
+      category: filters.category ?? null,
+      from,
+      to,
+      minPriceCents,
+      maxPriceCents,
+    },
+  };
 }

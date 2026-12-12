@@ -1,30 +1,52 @@
 import { DatabaseSync } from 'node:sqlite';
 
 export function openDatabase(filename: string): DatabaseSync {
-  return new DatabaseSync(filename);
+  const database = new DatabaseSync(filename);
+  database.exec('PRAGMA busy_timeout = 5000');
+  return database;
+}
+
+export function runInWriteTransaction<T>(database: DatabaseSync, operation: () => T): T {
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const result = operation();
+    database.exec('COMMIT');
+    return result;
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 export function initializeSchema(database: DatabaseSync): void {
-  database.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL COLLATE NOCASE UNIQUE,
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin'))
-    ) STRICT;
+  runInWriteTransaction(database, () => {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin'))
+      ) STRICT;
 
-    CREATE TABLE IF NOT EXISTS events (
-      id TEXT PRIMARY KEY,
-      code TEXT NOT NULL COLLATE NOCASE UNIQUE,
-      name TEXT NOT NULL,
-      venue TEXT NOT NULL,
-      category TEXT NOT NULL,
-      starts_at TEXT NOT NULL,
-      ticket_price_cents INTEGER NOT NULL CHECK (ticket_price_cents >= 0),
-      seats_available INTEGER NOT NULL CHECK (seats_available >= 0)
-    ) STRICT;
+      CREATE TABLE IF NOT EXISTS events (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        venue TEXT NOT NULL,
+        category TEXT NOT NULL,
+        starts_at TEXT NOT NULL,
+        ticket_price_cents INTEGER NOT NULL CHECK (ticket_price_cents >= 0),
+        seats_available INTEGER NOT NULL CHECK (seats_available >= 0),
+        deleted_at TEXT
+      ) STRICT;
 
-    CREATE INDEX IF NOT EXISTS events_by_start_time ON events (starts_at, id);
-  `);
+      CREATE INDEX IF NOT EXISTS events_by_start_time ON events (starts_at, id);
+    `);
+
+    const eventColumns = database.prepare('PRAGMA table_info(events)').all();
+    if (!eventColumns.some((column) => column.name === 'deleted_at')) {
+      database.exec('ALTER TABLE events ADD COLUMN deleted_at TEXT');
+    }
+  });
 }

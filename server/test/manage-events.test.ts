@@ -78,7 +78,7 @@ test('requires an admin for updates and deletions and reports missing events', a
 });
 
 test('lets an admin delete an event and removes it from the list and search', async (context) => {
-  await withEventUsers(context, async ({ origin, adminToken, memberToken }) => {
+  await withEventUsers(context, async ({ origin, database, adminToken, memberToken }) => {
     const event = await createTestEvent(origin, adminToken, { code: 'CANCELLED-CONCERT' });
     const response = await deleteEvent(origin, eventPath(event.id), adminToken);
     assert.equal(response.status, 204);
@@ -88,5 +88,7 @@ test('lets an admin delete an event and removes it from the list and search', as
     assert.deepEqual(await listed.json(), { events: [] });
     const searched = await getWithToken(origin, `${eventsPath}/search?name=concert`, memberToken);
     assert.deepEqual(await searched.json(), { events: [] });
+    const savedEvent = database.prepare('SELECT deleted_at FROM events WHERE id = ?').get(event.id);
+    assert.ok(typeof savedEvent?.deleted_at === 'string');
   });
 });
