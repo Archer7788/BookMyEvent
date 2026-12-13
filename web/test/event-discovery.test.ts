@@ -49,3 +49,8 @@ test('accepts only whole ticket quantities within the available seats', () => {
   }
   assert.equal(readTicketQuantity('1', 0), null);
 });
+
+test('rejects quantities over ten even when more seats are available', () => {
+  assert.equal(readTicketQuantity('10', 20), 10);
+  assert.equal(readTicketQuantity('11', 20), null);
+});

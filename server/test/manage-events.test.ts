@@ -72,6 +72,26 @@ test('rejects invalid updates and case-insensitive duplicate event codes without
   });
 });
 
+test('preserves a legacy category during edits and only allows predefined replacements', async (context) => {
+  await withEventUsers(context, async ({ origin, database, adminToken }) => {
+    const event = await createTestEvent(origin, adminToken, {});
+    const path = eventPath(event.id);
+    database.prepare('UPDATE events SET category = ? WHERE id = ?').run('Community meetup', event.id);
+
+    const edit = await sendJson(origin, path, 'PUT', { name: 'Updated event' }, adminToken);
+    assert.equal(edit.status, 200);
+    assert.equal((await edit.json()).event.category, 'Community meetup');
+
+    const rejected = await sendJson(origin, path, 'PUT', { category: 'Something new' }, adminToken);
+    assert.equal(rejected.status, 400);
+    assert.match((await rejected.json()).error.message, /category/i);
+
+    const changed = await sendJson(origin, path, 'PUT', { category: 'Other' }, adminToken);
+    assert.equal(changed.status, 200);
+    assert.equal((await changed.json()).event.category, 'other');
+  });
+});
+
 test('requires an admin for updates and deletions and reports missing events', async (context) => {
   await withEventUsers(context, async ({ origin, adminToken, memberToken }) => {
     const event = await createTestEvent(origin, adminToken, { code: 'ADMIN-ONLY' });

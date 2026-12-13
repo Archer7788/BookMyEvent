@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { eventCategories, readEventCategory } from '../../shared/event-categories.ts';
 import { ActionDialog } from './action-dialog';
 import { localDateTimeValue, readEventForm, readSeatCount } from './admin-event-form';
 import { ApiError, requestErrorMessage, requestJson, type EventSummary } from './api';
@@ -15,6 +16,9 @@ interface AdminEventDialogProps extends ProtectedPageProps {
 const actionTitles = { create: 'Add event', edit: 'Edit event', delete: 'Delete event', seats: 'Add seats' };
 
 function EventFields({ event }: { event?: EventSummary }) {
+  const predefinedCategory = readEventCategory(event?.category);
+  const legacyCategory = predefinedCategory ? undefined : event?.category;
+
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
@@ -31,7 +35,11 @@ function EventFields({ event }: { event?: EventSummary }) {
       </label>
       <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
         Category
-        <input name="category" required maxLength={60} className="field" defaultValue={event?.category} />
+        <select name="category" required className="field" defaultValue={predefinedCategory ?? legacyCategory ?? ''}>
+          <option value="" disabled>Choose a category</option>
+          {legacyCategory && <option value={legacyCategory}>{legacyCategory} (existing category)</option>}
+          {eventCategories.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select>
       </label>
       <label className="grid min-w-0 gap-1.5 text-sm font-semibold sm:col-span-2">
         Start date and time
@@ -63,7 +71,7 @@ function prepareRequest(action: AdminEventAction, fields: FormData): AdminReques
     return { path: `${path}/add-seats`, method: 'POST', body: { seats }, message: 'Seats added.' };
   }
 
-  const event = readEventForm(fields, action.kind === 'edit' ? action.event.startsAt : undefined);
+  const event = readEventForm(fields, action.kind === 'edit' ? action.event : undefined);
   if ('error' in event) return { error: event.error };
   return {
     path, method: action.kind === 'create' ? 'POST' : 'PUT', body: event.value,

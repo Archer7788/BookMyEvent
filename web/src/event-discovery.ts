@@ -1,3 +1,4 @@
+import { maxTicketsPerAccountPerEvent } from '../../shared/booking-limits.ts';
 import type { EventSummary } from './api';
 
 export const eventFilterNames = ['name', 'venue', 'category', 'from', 'to', 'minPrice', 'maxPrice'] as const;
@@ -45,5 +46,7 @@ export function bookingAvailability(event: Pick<EventSummary, 'startsAt' | 'seat
 export function readTicketQuantity(value: string, available: number): number | null {
   if (!/^\d+$/.test(value)) return null;
   const quantity = Number(value);
-  return Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= available ? quantity : null;
+  return Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= Math.min(available, maxTicketsPerAccountPerEvent)
+    ? quantity
+    : null;
 }

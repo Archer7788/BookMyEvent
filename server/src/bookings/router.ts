@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { Router, type Response } from 'express';
+import { ticketLimitMessage } from '../../../shared/booking-limits.ts';
 import type { AuthenticatedUser, AuthGuards } from '../auth/authorization.ts';
 import { serializeEvent } from '../events/event-record.ts';
 import { sendApiError } from '../http-errors.ts';
@@ -8,6 +9,7 @@ import { createBookingService, type BookingFailure } from './service.ts';
 const failureResponses: Record<BookingFailure, readonly [status: number, message: string]> = {
   EVENT_NOT_FOUND: [404, 'This event was not found.'],
   EVENT_STARTED: [409, 'This event has already started.'],
+  TICKET_LIMIT_EXCEEDED: [409, ticketLimitMessage],
   INSUFFICIENT_SEATS: [409, 'The event does not have enough seats available.'],
   BOOKING_TOTAL_TOO_LARGE: [409, 'The total price exceeds the supported limit.'],
   SEAT_LIMIT_EXCEEDED: [409, 'Adding these seats would exceed the supported capacity.'],

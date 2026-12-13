@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react';
 import { Search } from 'lucide-react';
+import { eventCategories } from '../../shared/event-categories.ts';
 import { eventFilterNames } from './event-discovery';
 
 interface EventFiltersProps {
@@ -34,10 +35,7 @@ export function EventFilters({ filters, onChange }: EventFiltersProps) {
           Category
           <input name="category" className="field" placeholder="Any category" list="event-categories" defaultValue={filters.get('category') ?? ''} />
           <datalist id="event-categories">
-            <option value="Concert" />
-            <option value="Conference" />
-            <option value="Sports" />
-            <option value="Theatre" />
+            {eventCategories.map(({ value, label }) => <option key={value} value={label} />)}
           </datalist>
         </label>
       </div>

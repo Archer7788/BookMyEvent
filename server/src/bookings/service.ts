@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { maxTicketsPerAccountPerEvent } from '../../../shared/booking-limits.ts';
 import { runInWriteTransaction } from '../database.ts';
 import { eventColumns, type EventRecord } from '../events/event-record.ts';
 
 export type BookingFailure =
   | 'EVENT_NOT_FOUND'
   | 'EVENT_STARTED'
+  | 'TICKET_LIMIT_EXCEEDED'
   | 'INSUFFICIENT_SEATS'
   | 'BOOKING_TOTAL_TOO_LARGE'
   | 'SEAT_LIMIT_EXCEEDED'
@@ -54,6 +56,10 @@ export function createBookingService(database: DatabaseSync) {
   const countReservedSeats = database.prepare(`
     SELECT COALESCE(SUM(tickets), 0) AS seats FROM bookings WHERE event_id = ? AND status = 'confirmed'
   `);
+  const countAccountTickets = database.prepare(`
+    SELECT COALESCE(SUM(tickets), 0) AS tickets FROM bookings
+    WHERE event_id = ? AND user_id = ? AND status = 'confirmed'
+  `);
   const selectHistory = database.prepare(`
     SELECT ${bookingColumns}, e.code, e.name, e.venue, e.category,
            e.starts_at AS startsAt, e.deleted_at AS deletedAt
@@ -75,6 +81,9 @@ export function createBookingService(database: DatabaseSync) {
 
       const bookedAt = new Date().toISOString();
       if (event.startsAt <= bookedAt) return { error: 'EVENT_STARTED' };
+
+      const accountTickets = Number(countAccountTickets.get(eventId, userId)?.tickets ?? 0);
+      if (tickets > maxTicketsPerAccountPerEvent - accountTickets) return { error: 'TICKET_LIMIT_EXCEEDED' };
       if (tickets > event.seatsAvailable) return { error: 'INSUFFICIENT_SEATS' };
 
       // Keep the price at purchase in the booking record.

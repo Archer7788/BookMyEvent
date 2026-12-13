@@ -118,7 +118,10 @@ export function createEventsRouter(database: DatabaseSync, { requireUser, requir
       if (!current) return { error: eventNotFound };
 
       // Seat counts change through booking, cancellation, and seat additions.
-      const input = readEventInput({ ...serializeEvent(current), ...changes, seatsAvailable: current.seatsAvailable });
+      const input = readEventInput(
+        { ...serializeEvent(current), ...changes, seatsAvailable: current.seatsAvailable },
+        current.category,
+      );
       if ('error' in input) return { error: [400, 'INVALID_REQUEST', input.error] };
 
       const event = { id: current.id, ...input.value };

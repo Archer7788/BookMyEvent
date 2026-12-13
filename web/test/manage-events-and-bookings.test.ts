@@ -16,7 +16,7 @@ function eventForm(overrides: Record<string, string> = {}): FormData {
 test('creates a free event with zero seats and converts the local start time to UTC', () => {
   assert.deepEqual(readEventForm(eventForm()), {
     value: {
-      code: 'SHOW-1', name: 'Night Show', venue: 'City Hall', category: 'Theatre',
+      code: 'SHOW-1', name: 'Night Show', venue: 'City Hall', category: 'theatre',
       startsAt: new Date(2027, 5, 12, 18).toISOString(), ticketPrice: 0, seatsAvailable: 0,
     },
   });
@@ -24,10 +24,25 @@ test('creates a free event with zero seats and converts the local start time to 
 
 test('preserves stored time precision and keeps inventory out of detail edits', () => {
   const previousStart = '2027-06-12T18:00:35.123Z';
-  const result = readEventForm(eventForm({ startsAt: localDateTimeValue(previousStart) }), previousStart);
+  const result = readEventForm(eventForm({ startsAt: localDateTimeValue(previousStart) }), {
+    startsAt: previousStart, category: 'theatre',
+  });
   assert.ok('value' in result);
   assert.equal(result.value.startsAt, previousStart);
   assert.equal('seatsAvailable' in result.value, false);
+});
+
+test('accepts Other and preserves a legacy category only when editing the original event', () => {
+  const other = readEventForm(eventForm({ category: 'Other' }));
+  assert.ok('value' in other);
+  assert.equal(other.value.category, 'other');
+
+  const category = 'Community meetup';
+  const form = eventForm({ category });
+  assert.ok('error' in readEventForm(form));
+  const edited = readEventForm(form, { startsAt: new Date(2027, 5, 12, 18).toISOString(), category });
+  assert.ok('value' in edited);
+  assert.equal(edited.value.category, category);
 });
 
 test('validates the admin form and seat quantities', () => {

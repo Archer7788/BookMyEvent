@@ -120,6 +120,25 @@ test('allows an event with free tickets and no seats available', async (context)
   });
 });
 
+test('accepts the predefined categories and Other and rejects custom categories', async (context) => {
+  await withTestServer(context, async ({ origin, database }) => {
+    seedTestUser(database, admin);
+    const token = await issueToken(admin.id);
+    for (const category of ['concert', 'conference', 'sports', 'theatre', 'festival', 'other']) {
+      const response = await postJson(origin, eventsPath, {
+        ...eventInput, code: `CATEGORY-${category}`, category: ` ${category.toUpperCase()} `,
+      }, token);
+      assert.equal(response.status, 201);
+      assert.equal((await response.json()).event.category, category);
+    }
+
+    const rejected = await postJson(origin, eventsPath, { ...eventInput, category: 'Custom category' }, token);
+    assert.equal(rejected.status, 400);
+    assert.match((await rejected.json()).error.message, /category/i);
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM events').get()?.count, 6);
+  });
+});
+
 test('rejects invalid event details without creating a record', async (context) => {
   await withTestServer(context, async ({ origin, database }) => {
     seedTestUser(database, admin);

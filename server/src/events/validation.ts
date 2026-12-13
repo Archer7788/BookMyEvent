@@ -1,3 +1,5 @@
+import { readEventCategory } from '../../../shared/event-categories.ts';
+
 export type EventDetails = {
   code: string;
   name: string;
@@ -53,7 +55,7 @@ function readPriceCents(value: unknown): number | null {
   return Number.isSafeInteger(cents) && cents / 100 === value ? cents : null;
 }
 
-export function readEventInput(body: unknown): EventInputResult {
+export function readEventInput(body: unknown, previousCategory?: string): EventInputResult {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return { error: 'Provide the event details as a JSON object.' };
   }
@@ -62,10 +64,11 @@ export function readEventInput(body: unknown): EventInputResult {
   const code = readText(fields.code, 60);
   const name = readText(fields.name, 160);
   const venue = readText(fields.venue, 160);
-  const category = readText(fields.category, 60);
-  if (!code || !name || !venue || !category) {
-    return { error: 'Provide a code and category of up to 60 characters and a name and venue of up to 160 characters.' };
+  if (!code || !name || !venue) {
+    return { error: 'Provide a code of up to 60 characters and a name and venue of up to 160 characters.' };
   }
+  const category = readEventCategory(fields.category, previousCategory);
+  if (!category) return { error: 'Choose a predefined event category or Other.' };
 
   const startsAt = readTimestamp(fields.startsAt);
   if (!startsAt) return { error: 'Provide a valid ISO 8601 start date and time with a time zone offset.' };

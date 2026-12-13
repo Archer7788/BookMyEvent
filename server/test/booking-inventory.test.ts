@@ -6,6 +6,7 @@ import {
   availableSeats,
   bookPath,
   bookTestTickets,
+  cancelTestBooking,
   issueOtherMemberToken,
 } from './booking-fixtures.ts';
 import { createTestEvent, eventPath, withEventUsers } from './event-fixtures.ts';
@@ -84,6 +85,51 @@ test('rejects a booking total outside the supported range without consuming seat
     const booking = await bookTestTickets(origin, event.id, 1, memberToken);
     assert.equal(booking.totalPrice, ticketPrice);
     assert.equal(availableSeats(database, event.id), 1);
+  });
+});
+
+test('limits each account to ten confirmed tickets per event across bookings', async (context) => {
+  await withEventUsers(context, async ({ origin, database, adminToken, memberToken }) => {
+    const event = await createTestEvent(origin, adminToken, { seatsAvailable: 40 });
+    const other = await createTestEvent(origin, adminToken, { code: 'SECOND-SHOW', seatsAvailable: 20 });
+    const otherToken = await issueOtherMemberToken(database);
+    const tooMany = await postJson(origin, bookPath(event.id), { tickets: 11 }, memberToken);
+    assert.equal(tooMany.status, 409);
+    assert.deepEqual((await tooMany.json()).error, {
+      code: 'TICKET_LIMIT_EXCEEDED', message: 'Only 10 tickets are allowed per account for this event.',
+    });
+
+    const booking = await bookTestTickets(origin, event.id, 6, memberToken);
+    await bookTestTickets(origin, event.id, 4, memberToken);
+    await assertApiError(
+      await postJson(origin, bookPath(event.id), { tickets: 1 }, memberToken), 409, 'TICKET_LIMIT_EXCEEDED',
+    );
+    assert.equal(availableSeats(database, event.id), 30);
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM bookings').get()?.count, 2);
+
+    await bookTestTickets(origin, event.id, 10, otherToken);
+    await bookTestTickets(origin, other.id, 10, memberToken);
+    const cancelled = await cancelTestBooking(origin, booking.id, memberToken);
+    assert.equal(cancelled.status, 200);
+    assert.equal((await cancelled.json()).seatsAvailable, 26);
+    await bookTestTickets(origin, event.id, 6, memberToken);
+    assert.equal(availableSeats(database, event.id), 20);
+  });
+});
+
+test('enforces the per-account limit when booking requests arrive concurrently', async (context) => {
+  await withEventUsers(context, async ({ origin, database, adminToken, memberToken }) => {
+    const event = await createTestEvent(origin, adminToken, { seatsAvailable: 20 });
+    const responses = await Promise.all([
+      postJson(origin, bookPath(event.id), { tickets: 6 }, memberToken),
+      postJson(origin, bookPath(event.id), { tickets: 6 }, memberToken),
+    ]);
+
+    assert.deepEqual(responses.map(({ status }) => status).sort((a, b) => a - b), [201, 409]);
+    const rejected = responses.find(({ status }) => status === 409);
+    assert.ok(rejected);
+    await assertApiError(rejected, 409, 'TICKET_LIMIT_EXCEEDED');
+    assert.equal(availableSeats(database, event.id), 14);
   });
 });
 

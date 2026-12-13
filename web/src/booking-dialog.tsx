@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ticket, X } from 'lucide-react';
+import { maxTicketsPerAccountPerEvent, ticketLimitMessage } from '../../shared/booking-limits.ts';
 import { ApiError, requestJson, type EventSummary, type BookingReceipt } from './api';
 import { bookingAvailability, readTicketQuantity } from './event-discovery';
 import { formatEventDate, formatPrice } from './format';
@@ -22,6 +23,8 @@ export function BookingDialog({ event, token, now, onDismiss, onBooked, onAvaila
   const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState('');
   const tickets = readTicketQuantity(quantity, event.seatsAvailable);
+  const quantityExceedsLimit = Number(quantity) > maxTicketsPerAccountPerEvent;
+  const message = quantityExceedsLimit ? ticketLimitMessage : error;
   const available = bookingAvailability(event, now) === 'available';
 
   useEffect(() => {
@@ -60,7 +63,7 @@ export function BookingDialog({ event, token, now, onDismiss, onBooked, onAvaila
       }
       if (failure instanceof ApiError && failure.status < 500) {
         setError(failure.message);
-        if (failure.status === 409 || failure.status === 404) {
+        if (failure.code !== 'TICKET_LIMIT_EXCEEDED' && (failure.status === 409 || failure.status === 404)) {
           setBlocked(true);
           onAvailabilityChanged();
         }
@@ -94,15 +97,20 @@ export function BookingDialog({ event, token, now, onDismiss, onBooked, onAvaila
         </div>
         <label className="grid gap-2 text-sm font-semibold">
           Number of tickets
-          <input name="tickets" type="number" inputMode="numeric" min="1" max={event.seatsAvailable} step="1" required
-            className="field" value={quantity} onChange={(event) => setQuantity(event.target.value)} disabled={busy || blocked || !available} />
+          <input name="tickets" type="number" inputMode="numeric" min="1"
+            max={Math.min(event.seatsAvailable, maxTicketsPerAccountPerEvent)} step="1" required
+            aria-invalid={quantityExceedsLimit || undefined} aria-describedby={message ? 'booking-error' : undefined}
+            className="field" value={quantity} onChange={(event) => {
+              setQuantity(event.target.value);
+              setError('');
+            }} disabled={busy || blocked || !available} />
         </label>
         <div className="flex justify-between gap-3 rounded-xl bg-mist px-4 py-3 font-semibold">
           <span>Estimated total</span>
           <span>{tickets === null ? '—' : formatPrice(event.ticketPrice * tickets)}</span>
         </div>
-        {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
-        {!available && !error && <p role="status" className="text-sm font-semibold text-muted">This event is no longer available to book.</p>}
+        {message && <p id="booking-error" role="alert" className="text-sm font-semibold text-danger">{message}</p>}
+        {!available && !message && <p role="status" className="text-sm font-semibold text-muted">This event is no longer available to book.</p>}
         <button type="submit" className="button-primary" disabled={busy || blocked || !available || tickets === null}>
           <Ticket size={18} aria-hidden="true" /> {busy ? 'Booking…' : 'Confirm booking'}
         </button>
