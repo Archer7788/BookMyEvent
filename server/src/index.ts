@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { createApp } from './app.ts';
 import { openConfiguredDatabase } from './database.ts';
 
@@ -11,9 +13,12 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) {
 }
 
 const host = process.env.HOST ?? '127.0.0.1';
+const frontendDirectory = existsSync(new URL('../../web/dist/index.html', import.meta.url))
+  ? fileURLToPath(new URL('../../web/dist/', import.meta.url))
+  : undefined;
 
 const database = openConfiguredDatabase();
-const server = createServer(createApp({ database, jwtSecret }));
+const server = createServer(createApp({ database, jwtSecret, frontendDirectory }));
 server.once('close', () => database.close());
 process.once('SIGINT', () => server.close());
 process.once('SIGTERM', () => server.close());
@@ -21,6 +26,7 @@ process.once('SIGTERM', () => server.close());
 server.listen(port, host, () => {
   const address = server.address();
   if (address && typeof address === 'object') {
-    console.log(`BookMyEvent API listening on port ${address.port}.`);
+    console.log(`BookMyEvent ${frontendDirectory ? 'app' : 'API'} listening on port ${address.port}.`);
+    if (!frontendDirectory) console.log('Run npm run build and restart to serve the website.');
   }
 });

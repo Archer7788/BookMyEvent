@@ -1,4 +1,5 @@
-import express, { type ErrorRequestHandler, type Express } from 'express';
+import { extname } from 'node:path';
+import express, { type ErrorRequestHandler, type Express, type RequestHandler } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { createAuthGuards } from './auth/authorization.ts';
 import { createAuthRouter } from './auth/router.ts';
@@ -11,7 +12,12 @@ import { sendApiError } from './http-errors.ts';
 interface AppOptions {
   database: DatabaseSync;
   jwtSecret: string;
+  frontendDirectory?: string;
 }
+
+const notFound: RequestHandler = (_request, response) => {
+  sendApiError(response, 404, 'NOT_FOUND', 'This endpoint was not found.');
+};
 
 const handleError: ErrorRequestHandler = (error: unknown, _request, response, next) => {
   if (response.headersSent) {
@@ -37,7 +43,7 @@ const handleError: ErrorRequestHandler = (error: unknown, _request, response, ne
   sendApiError(response, 500, 'INTERNAL_ERROR', 'The request could not be completed.');
 };
 
-export function createApp({ database, jwtSecret }: AppOptions): Express {
+export function createApp({ database, jwtSecret, frontendDirectory }: AppOptions): Express {
   const issueAccessToken = createAccessTokenSigner(jwtSecret);
   initializeSchema(database);
   const authGuards = createAuthGuards(database, jwtSecret);
@@ -49,9 +55,23 @@ export function createApp({ database, jwtSecret }: AppOptions): Express {
   app.use('/api/auth', createAuthRouter(database, issueAccessToken));
   app.use('/api/events', createEventsRouter(database, authGuards), eventActions);
   app.use('/api/bookings', bookings);
-  app.use((_request, response) => {
-    sendApiError(response, 404, 'NOT_FOUND', 'This endpoint was not found.');
-  });
+
+  if (frontendDirectory) {
+    // Keep missing API routes and assets out of the React Router fallback.
+    app.use('/api', notFound);
+    app.use(express.static(frontendDirectory, { index: false, redirect: false }));
+    app.use('/assets', notFound);
+    app.get('/{*path}', (request, response, next) => {
+      if (extname(request.path) || !request.accepts('html')) {
+        next();
+        return;
+      }
+
+      response.sendFile('index.html', { root: frontendDirectory, headers: { 'Cache-Control': 'no-cache' } });
+    });
+  }
+
+  app.use(notFound);
   app.use(handleError);
   return app;
 }
