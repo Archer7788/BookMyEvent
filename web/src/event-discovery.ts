@@ -12,12 +12,27 @@ function dateBoundary(value: string, endOfDay: boolean): string {
   return date.toISOString();
 }
 
+function priceQueryValue(value: string): string {
+  if (/^\d+(?:\.\d{1,2})?$/.test(value)) return value;
+  if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) return value;
+
+  // Number inputs also accept values that must be converted before sending them to the API.
+  const amount = Number(value);
+  const cents = Math.round(amount * 100);
+  if (amount < 0 || !Number.isSafeInteger(cents) || cents / 100 !== amount) return value;
+  return amount.toFixed(2);
+}
+
 export function eventSearchPath(filters: URLSearchParams): string {
   const query = new URLSearchParams();
   for (const name of eventFilterNames) {
     const value = filters.get(name)?.trim();
     if (!value) continue;
-    query.set(name, name === 'from' || name === 'to' ? dateBoundary(value, name === 'to') : value);
+    if (name === 'from' || name === 'to') {
+      query.set(name, dateBoundary(value, name === 'to'));
+    } else {
+      query.set(name, name === 'minPrice' || name === 'maxPrice' ? priceQueryValue(value) : value);
+    }
   }
   return query.size ? `/api/events/search?${query}` : '/api/events';
 }

@@ -18,6 +18,20 @@ test('loads the upcoming list for empty filters and encodes every search filter'
   });
 });
 
+test('converts alternate forms of valid numeric prices to the API decimal format', () => {
+  const filters = new URLSearchParams({ minPrice: '.50', maxPrice: '1e2' });
+  const url = new URL(eventSearchPath(filters), 'http://localhost');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { minPrice: '0.50', maxPrice: '100.00' });
+});
+
+test('leaves invalid prices for the API to reject instead of rounding or discarding them', () => {
+  for (const value of ['1e-3', '-.5', '0x10', 'Infinity', '1e50']) {
+    const filters = new URLSearchParams({ minPrice: value });
+    const url = new URL(eventSearchPath(filters), 'http://localhost');
+    assert.equal(url.searchParams.get('minPrice'), value);
+  }
+});
+
 test('disables sold-out events and events at or after their start time', () => {
   const startsAt = '2027-06-12T18:00:00.000Z';
   const start = Date.parse(startsAt);
