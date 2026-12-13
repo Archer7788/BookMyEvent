@@ -21,6 +21,21 @@ export interface EventSummary {
   seatsAvailable: number;
 }
 
+export interface Booking {
+  id: string;
+  userId: string;
+  eventId: string;
+  tickets: number;
+  totalPrice: number;
+  bookedAt: string;
+  status: 'confirmed' | 'cancelled';
+}
+
+export interface BookingReceipt {
+  booking: Booking;
+  seatsAvailable: number;
+}
+
 export class ApiError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) {
     super(message);

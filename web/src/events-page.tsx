@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, MapPin, Ticket } from 'lucide-react';
-import { ApiError, requestErrorMessage, requestJson, type EventSummary } from './api';
+import { CalendarDays, CircleCheck, MapPin, Ticket } from 'lucide-react';
+import { useSearchParams } from 'react-router';
+import { ApiError, requestErrorMessage, requestJson, type BookingReceipt, type EventSummary } from './api';
+import { BookingDialog } from './booking-dialog';
+import { bookingAvailability, eventSearchPath } from './event-discovery';
+import { EventFilters } from './event-filters';
 import { formatEventDate, formatPrice } from './format';
 
 type EventListState =
@@ -8,7 +12,14 @@ type EventListState =
   | { status: 'ready'; events: EventSummary[] }
   | { status: 'error'; message: string };
 
-function EventCard({ event }: { event: EventSummary }) {
+const noEvents: EventSummary[] = [];
+
+function EventCard({ event, now, onBook }: { event: EventSummary; now: number; onBook: (event: EventSummary) => void }) {
+  const availability = bookingAvailability(event, now);
+  let seatLabel = `${event.seatsAvailable} ${event.seatsAvailable === 1 ? 'seat' : 'seats'} available`;
+  if (availability === 'started') seatLabel = 'Started';
+  else if (availability === 'sold-out') seatLabel = 'Sold out';
+
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-[1.6rem] border border-line bg-white">
       <div className="flex items-center justify-between gap-4 bg-mist px-6 py-4 text-brand-dark">
@@ -29,10 +40,12 @@ function EventCard({ event }: { event: EventSummary }) {
         </div>
         <div className="mt-auto flex flex-wrap items-baseline justify-between gap-2.5 pt-6">
           <p className="font-display text-xl font-bold">{formatPrice(event.ticketPrice)}</p>
-          <p className="text-sm font-semibold text-muted">
-            {event.seatsAvailable === 0 ? 'Sold out' : `${event.seatsAvailable} ${event.seatsAvailable === 1 ? 'seat' : 'seats'} available`}
-          </p>
+          <p className="text-sm font-semibold text-muted">{seatLabel}</p>
         </div>
+        <button type="button" className="button-primary mt-4 w-full" aria-label={`Book tickets for ${event.name}`}
+          disabled={availability !== 'available'} onClick={() => onBook(event)}>
+          Book
+        </button>
       </div>
     </article>
   );
@@ -44,14 +57,24 @@ interface EventsPageProps {
 }
 
 export function EventsPage({ token, onSessionExpired }: EventsPageProps) {
+  const [filters, setFilters] = useSearchParams();
   const [state, setState] = useState<EventListState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const [selectedEvent, setSelectedEvent] = useState<EventSummary | null>(null);
+  const [confirmation, setConfirmation] = useState('');
+  const path = eventSearchPath(filters);
+  const events = state.status === 'ready' ? state.events : noEvents;
 
   useEffect(() => {
     const request = new AbortController();
-    requestJson<{ events: EventSummary[] }>('/api/events', { token, signal: request.signal })
+    setState({ status: 'loading' });
+    requestJson<{ events: EventSummary[] }>(path, { token, signal: request.signal })
       .then(({ events }) => {
-        if (!request.signal.aborted) setState({ status: 'ready', events });
+        if (!request.signal.aborted) {
+          setNow(Date.now());
+          setState({ status: 'ready', events });
+        }
       })
       .catch((error: unknown) => {
         if (request.signal.aborted) return;
@@ -62,16 +85,51 @@ export function EventsPage({ token, onSessionExpired }: EventsPageProps) {
         setState({ status: 'error', message: requestErrorMessage(error) });
       });
     return () => request.abort();
-  }, [token, onSessionExpired, attempt]);
+  }, [path, token, onSessionExpired, attempt]);
+
+  useEffect(() => {
+    const nextStart = events.reduce((next, event) => {
+      const start = Date.parse(event.startsAt);
+      return start > now ? Math.min(start, next) : next;
+    }, Infinity);
+    if (!Number.isFinite(nextStart)) return;
+    const timeout = window.setTimeout(() => setNow(Date.now()), Math.min(2_147_483_647, Math.max(1, nextStart - Date.now())));
+    return () => window.clearTimeout(timeout);
+  }, [events, now]);
 
   function retry() {
-    setState({ status: 'loading' });
     setAttempt((previous) => previous + 1);
+  }
+
+  function showBooking(event: EventSummary) {
+    const currentTime = Date.now();
+    setNow(currentTime);
+    if (bookingAvailability(event, currentTime) === 'available') setSelectedEvent(event);
+  }
+
+  function bookingConfirmed({ booking, seatsAvailable }: BookingReceipt) {
+    if (!selectedEvent) return;
+    const label = booking.tickets === 1 ? 'ticket' : 'tickets';
+    setConfirmation(`Booked ${booking.tickets} ${label} for ${selectedEvent.name}. Total: ${formatPrice(booking.totalPrice)}.`);
+    setSelectedEvent(null);
+    setState((current) => current.status === 'ready' ? {
+      status: 'ready',
+      events: current.events.map((event) => event.id === booking.eventId ? { ...event, seatsAvailable } : event),
+    } : current);
   }
 
   return (
     <main id="main-content" className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-12">
       <h1 className="mb-8 font-display text-4xl font-bold tracking-[-0.055em] sm:text-6xl">Upcoming events</h1>
+      <EventFilters key={filters.toString()} filters={filters} onChange={(next) => {
+        if (next.toString() !== filters.toString()) setFilters(next);
+      }} />
+
+      {confirmation && (
+        <p role="status" className="mb-5 flex items-start gap-2 rounded-xl bg-emerald-50 px-4 py-3 font-semibold text-emerald-800">
+          <CircleCheck size={19} aria-hidden="true" className="mt-0.5 shrink-0" /> {confirmation}
+        </p>
+      )}
 
       {state.status === 'loading' && <p role="status" className="rounded-2xl border border-line bg-white p-8 text-muted">Loading events…</p>}
 
@@ -85,14 +143,19 @@ export function EventsPage({ token, onSessionExpired }: EventsPageProps) {
       {state.status === 'ready' && (state.events.length === 0 ? (
         <div className="grid justify-items-center gap-3 rounded-[1.6rem] border border-line bg-white px-6 py-13 text-center">
           <CalendarDays size={32} className="text-brand" aria-hidden="true" />
-          <p className="font-display text-2xl font-bold">No upcoming events</p>
-          <p className="text-sm text-muted">Check back for newly scheduled events.</p>
+          <p className="font-display text-2xl font-bold">{path.includes('?') ? 'No matching events' : 'No upcoming events'}</p>
+          <p className="text-sm text-muted">{path.includes('?') ? 'Try adjusting the filters.' : 'Check back for newly scheduled events.'}</p>
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {state.events.map((event) => <EventCard event={event} key={event.id} />)}
+          {state.events.map((event) => <EventCard event={event} now={now} onBook={showBooking} key={event.id} />)}
         </div>
       ))}
+
+      {selectedEvent && (
+        <BookingDialog event={selectedEvent} token={token} now={now} onDismiss={() => setSelectedEvent(null)}
+          onBooked={bookingConfirmed} onAvailabilityChanged={retry} onSessionExpired={onSessionExpired} />
+      )}
     </main>
   );
 }

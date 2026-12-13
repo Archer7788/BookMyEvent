@@ -1,0 +1,112 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Ticket, X } from 'lucide-react';
+import { ApiError, requestJson, type EventSummary, type BookingReceipt } from './api';
+import { bookingAvailability, readTicketQuantity } from './event-discovery';
+import { formatEventDate, formatPrice } from './format';
+
+interface BookingDialogProps {
+  event: EventSummary;
+  token: string;
+  now: number;
+  onDismiss: () => void;
+  onBooked: (receipt: BookingReceipt) => void;
+  onAvailabilityChanged: () => void;
+  onSessionExpired: () => void;
+}
+
+export function BookingDialog({ event, token, now, onDismiss, onBooked, onAvailabilityChanged, onSessionExpired }: BookingDialogProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const submitting = useRef(false);
+  const [quantity, setQuantity] = useState('1');
+  const [busy, setBusy] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const [error, setError] = useState('');
+  const tickets = readTicketQuantity(quantity, event.seatsAvailable);
+  const available = bookingAvailability(event, now) === 'available';
+
+  useEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, []);
+
+  function dismiss() {
+    if (submitting.current) return;
+    dialog.current?.close();
+    onDismiss();
+  }
+
+  async function confirm(submitEvent: FormEvent<HTMLFormElement>) {
+    submitEvent.preventDefault();
+    if (submitting.current || blocked || tickets === null) return;
+    if (bookingAvailability(event, Date.now()) !== 'available') {
+      setError('This event is no longer available to book.');
+      setBlocked(true);
+      onAvailabilityChanged();
+      return;
+    }
+
+    submitting.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const receipt = await requestJson<BookingReceipt>(`/api/events/${encodeURIComponent(event.id)}/book`, {
+        method: 'POST', token, body: { tickets },
+      });
+      dialog.current?.close();
+      onBooked(receipt);
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (failure instanceof ApiError && failure.status < 500) {
+        setError(failure.message);
+        if (failure.status === 409 || failure.status === 404) {
+          setBlocked(true);
+          onAvailabilityChanged();
+        }
+      } else {
+        setBlocked(true);
+        setError('Booking could not be confirmed. Check your booking history before trying again.');
+      }
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="booking-title"
+      onCancel={(event) => { event.preventDefault(); dismiss(); }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[1.6rem] border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-ink/55"
+    >
+      <form onSubmit={confirm} aria-busy={busy} className="flex flex-col gap-5 p-6 sm:p-7">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="booking-title" className="font-display text-2xl font-bold">Book tickets</h2>
+            <p className="mt-2 font-semibold wrap-break-word">{event.name}</p>
+            <p className="text-sm text-muted">{formatEventDate(event.startsAt)}</p>
+          </div>
+          <button type="button" aria-label="Close booking" onClick={dismiss} disabled={busy} className="button-secondary px-3">
+            <X size={19} aria-hidden="true" />
+          </button>
+        </div>
+        <label className="grid gap-2 text-sm font-semibold">
+          Number of tickets
+          <input name="tickets" type="number" inputMode="numeric" min="1" max={event.seatsAvailable} step="1" required
+            className="field" value={quantity} onChange={(event) => setQuantity(event.target.value)} disabled={busy || blocked || !available} />
+        </label>
+        <div className="flex justify-between gap-3 rounded-xl bg-mist px-4 py-3 font-semibold">
+          <span>Estimated total</span>
+          <span>{tickets === null ? '—' : formatPrice(event.ticketPrice * tickets)}</span>
+        </div>
+        {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
+        {!available && !error && <p role="status" className="text-sm font-semibold text-muted">This event is no longer available to book.</p>}
+        <button type="submit" className="button-primary" disabled={busy || blocked || !available || tickets === null}>
+          <Ticket size={18} aria-hidden="true" /> {busy ? 'Booking…' : 'Confirm booking'}
+        </button>
+      </form>
+    </dialog>
+  );
+}
