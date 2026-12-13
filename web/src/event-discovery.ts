@@ -57,3 +57,10 @@ export function readTicketQuantity(value: string, available: number): number | n
     ? quantity
     : null;
 }
+
+export function featuredEvents<T extends Pick<EventSummary, 'code' | 'startsAt' | 'seatsAvailable'>>(events: T[], now: number): T[] {
+  const available = events.filter(event => bookingAvailability(event, now) === 'available');
+  const spotlight = available.find(event => event.code === 'DEMO-INDIE');
+  if (!spotlight) return available.slice(0, 3);
+  return [spotlight, ...available.filter(event => event !== spotlight).slice(0, 2)];
+}

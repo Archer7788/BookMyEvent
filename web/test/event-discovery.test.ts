@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bookingAvailability, eventSearchPath, groupSizeForSearch, readTicketQuantity } from '../src/event-discovery.ts';
+import { bookingAvailability, featuredEvents, eventSearchPath, groupSizeForSearch, readTicketQuantity } from '../src/event-discovery.ts';
 
 test('loads the upcoming list for empty filters and encodes every search filter', () => {
   assert.equal(eventSearchPath(new URLSearchParams('name=%20&unrelated=value')), '/api/events');
@@ -62,4 +62,20 @@ test('sends the group quantity and total budget as distinct search criteria', ()
   assert.deepEqual(Object.fromEntries(url.searchParams), { groupSize: '4', maxTotal: '2000.00', maxPrice: '600' });
   assert.equal(groupSizeForSearch(new URLSearchParams('maxTotal=0')), 1);
   assert.equal(groupSizeForSearch(new URLSearchParams()), null);
+});
+
+test('features only bookable events and preserves the order of the upcoming list', () => {
+  const now = Date.parse('2027-05-01T00:00:00Z');
+  const upcoming = { startsAt: '2027-06-01T00:00:00Z', seatsAvailable: 10 };
+  const events = [
+    { ...upcoming, code: 'FIRST' },
+    { ...upcoming, code: 'DEMO-DERBY', seatsAvailable: 0 },
+    { ...upcoming, code: 'DEMO-JAZZ', startsAt: new Date(now).toISOString() },
+    { ...upcoming, code: 'DEMO-INDIE' },
+    { ...upcoming, code: 'SECOND' },
+    { ...upcoming, code: 'THIRD' },
+  ];
+  assert.deepEqual(featuredEvents(events, now).map(event => event.code), ['DEMO-INDIE', 'FIRST', 'SECOND']);
+  assert.equal(events[0].code, 'FIRST');
+  assert.deepEqual(featuredEvents(events, Date.parse(upcoming.startsAt)), []);
 });

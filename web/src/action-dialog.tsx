@@ -33,8 +33,8 @@ export function ActionDialog({ title, busy, onDismiss, children }: ActionDialogP
     >
       <div className="p-5 sm:p-7">
         <div className="mb-5 flex items-center justify-between gap-3">
-          <h2 id={titleId} className="font-display text-2xl font-bold">{title}</h2>
-          <button type="button" onClick={dismiss} disabled={busy} aria-label="Close dialog" className="button-secondary px-3">
+          <h2 id={titleId} className="text-2xl font-bold tracking-tight">{title}</h2>
+          <button type="button" onClick={dismiss} disabled={busy} aria-label="Close dialog" className="button-secondary size-9 min-h-9 rounded-full border-0 bg-canvas p-0">
             <X size={19} aria-hidden="true" />
           </button>
         </div>

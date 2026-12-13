@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { LogOut } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, Compass, LayoutDashboard, LogOut, Tickets } from 'lucide-react';
 import { Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
 import { AdminPage } from './admin-page';
 import type { Session } from './api';
@@ -9,9 +9,44 @@ import { BookingsPage } from './bookings-page';
 import { EventsPage } from './events-page';
 import { loadSession, saveSession } from './session';
 
-function navLinkClass({ isActive }: { isActive: boolean }): string {
-  const base = 'inline-flex rounded-lg px-3 py-2 text-sm font-bold';
-  return `${base} ${isActive ? 'bg-mist text-brand' : 'text-muted hover:bg-mist hover:text-brand'}`;
+function AccountMenu({ user, onSignOut }: { user: Session['user']; onSignOut: () => void }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const initials = user.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+
+  useEffect(() => {
+    function closeOutside(event: Event) {
+      if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false;
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+    };
+  }, []);
+
+  return (
+    <details ref={menu} className="group relative z-20" onKeyDown={event => {
+      if (event.key === 'Escape') {
+        event.currentTarget.open = false;
+        event.currentTarget.querySelector('summary')?.focus();
+      }
+    }}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full text-sm font-semibold hover:text-brand"
+        aria-label={'Account menu for ' + user.name}>
+        <span className="grid size-9 place-items-center rounded-full bg-mist text-sm font-bold text-brand-dark">{initials}</span>
+        <span className="hidden max-w-32 truncate lg:block">{user.name}</span>
+        <ChevronDown size={16} className="text-muted transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="absolute top-full right-0 mt-3 w-60 rounded-2xl border border-line bg-white p-2 text-sm shadow-xl">
+        <p className="truncate px-3 pt-2 font-bold">{user.name}</p>
+        <p className="mb-2 truncate border-b border-line px-3 pb-3 text-muted">{user.email}</p>
+        <button type="button" onClick={onSignOut} className="flex w-full items-center gap-2 rounded-lg p-3 font-semibold hover:bg-mist">
+          <LogOut size={16} /> Sign out
+        </button>
+      </div>
+    </details>
+  );
 }
 
 function AppShell({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
@@ -21,20 +56,14 @@ function AppShell({ session, onSignOut }: { session: Session; onSignOut: () => v
         Skip to content
       </a>
       <header className="border-b border-line bg-white">
-        <div className="mx-auto flex min-h-19 max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
+        <div className="page-width flex min-h-16 flex-wrap items-center justify-between gap-x-3 pt-3 sm:min-h-18 sm:pt-0">
           <Brand to="/events" />
-          <nav aria-label="Main navigation" className="order-3 flex w-full flex-wrap gap-1 sm:order-none sm:w-auto">
-            <NavLink to="/events" className={navLinkClass}>Explore</NavLink>
-            <NavLink to="/bookings" className={navLinkClass}>My bookings</NavLink>
-            {session.user.role === 'admin' && <NavLink to="/admin" className={navLinkClass}>Admin</NavLink>}
+          <nav aria-label="Main navigation" className="site-nav">
+            <NavLink to="/events"><Compass size={18} />Explore</NavLink>
+            <NavLink to="/bookings"><Tickets size={18} />My bookings</NavLink>
+            {session.user.role === 'admin' && <NavLink to="/admin"><LayoutDashboard size={18} />Admin</NavLink>}
           </nav>
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="hidden max-w-40 truncate text-sm font-semibold text-muted lg:block">{session.user.name}</span>
-            <button type="button" onClick={onSignOut} className="button-secondary text-sm">
-              <LogOut size={16} aria-hidden="true" />
-              <span>Sign out</span>
-            </button>
-          </div>
+          <AccountMenu user={session.user} onSignOut={onSignOut} />
         </div>
       </header>
       <Outlet />

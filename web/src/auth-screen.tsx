@@ -38,15 +38,16 @@ export function AuthScreen({ mode, onAuthenticate }: AuthScreenProps) {
   }
 
   return (
-    <main className="grid min-h-svh lg:grid-cols-[1fr_1.05fr] lg:gap-3 lg:p-4">
+    <main className="grid min-h-svh bg-white lg:grid-cols-[1fr_1.05fr] lg:gap-3 lg:p-4">
       <section className="flex min-h-svh flex-col px-6 py-6 sm:px-12 lg:min-h-[calc(100svh-2rem)] lg:px-11 lg:py-7">
         <Brand to="/" />
-        <div className="flex flex-1 items-center justify-center py-12 sm:py-16">
+        <div className="flex flex-1 items-center justify-center py-7 sm:py-12">
           <div className="w-full max-w-[26rem]">
-            <h1 className="font-display text-[clamp(2.35rem,5vw,3.65rem)] leading-[1.02] font-bold tracking-[-0.055em]">
+            <div aria-hidden="true" className="welcome-photo mb-7 h-[clamp(7rem,18svh,11rem)] rounded-2xl lg:hidden" />
+            <h1 className="text-[clamp(2.1rem,4vw,3rem)] leading-[1.08] font-extrabold tracking-[-0.055em]">
               {registering ? 'Create an account' : 'Welcome back'}
             </h1>
-            <p className="mt-4 text-base leading-relaxed text-muted">
+            <p className="mt-3 text-base leading-relaxed text-muted">
               {registering ? 'Join BookMyEvent to find events and book tickets.' : 'Sign in to find events and manage your tickets.'}
             </p>
 
@@ -54,18 +55,18 @@ export function AuthScreen({ mode, onAuthenticate }: AuthScreenProps) {
               {registering && (
                 <label className="grid gap-2 text-sm font-semibold">
                   Full name
-                  <input className="field" name="name" autoComplete="name" maxLength={100} required placeholder="Your name" />
+                  <input className="field min-h-12" name="name" autoComplete="name" maxLength={100} required placeholder="Your name" />
                 </label>
               )}
               <label className="grid gap-2 text-sm font-semibold">
                 Email address
-                <input className="field" name="email" type="email" autoComplete="email" maxLength={254} required placeholder="you@example.com" />
+                <input className="field min-h-12" name="email" type="email" autoComplete="email" maxLength={254} required placeholder="you@example.com" />
               </label>
               <div className="grid gap-2">
                 <label htmlFor="auth-password" className="text-sm font-semibold">Password</label>
                 <div className="relative">
                   <input
-                    className="field pr-12"
+                    className="field min-h-12 pr-12"
                     id="auth-password"
                     name="password"
                     type={showPassword ? 'text' : 'password'}
@@ -109,8 +110,8 @@ export function AuthScreen({ mode, onAuthenticate }: AuthScreenProps) {
       <aside className="welcome-photo relative hidden min-h-[38rem] overflow-hidden rounded-[2rem] bg-[#211239] text-white lg:flex lg:items-end">
         <div aria-hidden="true" className="welcome-overlay absolute inset-0" />
         <div className="relative max-w-xl p-10 xl:p-15">
-          <h2 className="max-w-md font-display text-5xl leading-[1.02] font-bold tracking-[-0.055em] xl:text-6xl">Find your next event.</h2>
-          <p className="mt-4 text-lg text-white/85">Concerts, conferences, sports, and theatre.</p>
+          <h2 className="max-w-md font-display text-5xl leading-[1.02] font-bold tracking-[-0.055em] xl:text-6xl">Find your next live experience.</h2>
+          <p className="mt-4 text-lg text-white/85">From small gigs to packed stadiums.</p>
         </div>
       </aside>
     </main>

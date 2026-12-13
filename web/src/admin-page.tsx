@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { CalendarDays, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AdminEventDialog, type AdminEventAction } from './admin-event-dialog';
 import type { EventSummary } from './api';
+import { eventImage } from './event-art';
 import { formatEventDate, formatPrice } from './format';
 import { useApiResource, type ProtectedPageProps } from './use-api-resource';
 
 function EventManagementRow({ event, onAction }: { event: EventSummary; onAction: (action: AdminEventAction) => void }) {
   return (
-    <li className="grid min-w-0 gap-4 px-5 py-5 sm:px-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+    <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-4 p-4 transition-colors hover:bg-violet-50/40 sm:p-5 md:items-center lg:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <img src={eventImage(event)} alt="" loading="lazy" className="size-16 rounded-xl object-cover sm:h-24 sm:w-32" />
       <div className="min-w-0">
         <p className="text-xs font-bold text-brand wrap-break-word">{event.code}</p>
-        <h2 className="mt-1 font-display text-xl font-bold wrap-break-word">{event.name}</h2>
+        <h2 className="mt-1 text-xl font-bold tracking-tight wrap-break-word">{event.name}</h2>
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
           <time dateTime={event.startsAt}>{formatEventDate(event.startsAt)}</time>
           <span className="min-w-0 wrap-break-word">{event.venue}</span>
@@ -18,14 +20,14 @@ function EventManagementRow({ event, onAction }: { event: EventSummary; onAction
         </div>
         <p className="mt-2 text-sm font-semibold">{formatPrice(event.ticketPrice)} · {event.seatsAvailable} seats available</p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="button-secondary text-sm" aria-label={`Edit ${event.name}`} onClick={() => onAction({ kind: 'edit', event })}>
+      <div className="col-span-full flex flex-wrap gap-2 lg:col-auto">
+        <button type="button" className="button-secondary px-3 text-sm" aria-label={`Edit ${event.name}`} onClick={() => onAction({ kind: 'edit', event })}>
           <Pencil size={16} aria-hidden="true" /> Edit
         </button>
-        <button type="button" className="button-secondary text-sm" aria-label={`Add seats to ${event.name}`} onClick={() => onAction({ kind: 'seats', event })}>
+        <button type="button" className="button-secondary px-3 text-sm" aria-label={`Add seats to ${event.name}`} onClick={() => onAction({ kind: 'seats', event })}>
           <Plus size={16} aria-hidden="true" /> Add seats
         </button>
-        <button type="button" className="button-secondary text-sm text-danger" aria-label={`Delete ${event.name}`} onClick={() => onAction({ kind: 'delete', event })}>
+        <button type="button" className="button-secondary px-3 text-sm text-danger" aria-label={`Delete ${event.name}`} onClick={() => onAction({ kind: 'delete', event })}>
           <Trash2 size={16} aria-hidden="true" /> Delete
         </button>
       </div>
@@ -44,9 +46,9 @@ export function AdminPage({ token, onSessionExpired }: ProtectedPageProps) {
   }
 
   return (
-    <main id="main-content" className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-12">
+    <main id="main-content" className="page-width py-8 sm:py-10">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-display text-4xl font-bold tracking-[-0.055em] sm:text-6xl">Manage events</h1>
+        <h1 className="page-title">Manage events</h1>
         <button type="button" className="button-primary" onClick={() => openDialog({ kind: 'create' })}>
           <Plus size={19} aria-hidden="true" /> Add event
         </button>
@@ -60,7 +62,7 @@ export function AdminPage({ token, onSessionExpired }: ProtectedPageProps) {
         </div>
       )}
       {state.status === 'ready' && (state.data.events.length ? (
-        <ul className="divide-y divide-line rounded-[1.6rem] border border-line bg-white">
+        <ul className="surface divide-y divide-line">
           {state.data.events.map((event) => <EventManagementRow event={event} key={event.id} onAction={openDialog} />)}
         </ul>
       ) : (

@@ -3,6 +3,7 @@ import { CalendarDays, MapPin, Ticket } from 'lucide-react';
 import { Link } from 'react-router';
 import { ActionDialog } from './action-dialog';
 import { ApiError, requestErrorMessage, requestJson, type BookingHistoryEntry, type BookingReceipt } from './api';
+import { eventImage } from './event-art';
 import { canCancelBooking } from './booking-eligibility';
 import { formatEventDate, formatPrice } from './format';
 import { useApiResource, type ProtectedPageProps } from './use-api-resource';
@@ -26,9 +27,10 @@ function BookingCard({ booking, now, onAction }: BookingCardProps) {
   const cancelled = booking.status === 'cancelled';
 
   return (
-    <article className="flex min-w-0 flex-col gap-4 rounded-[1.6rem] border border-line bg-white p-5 sm:p-6">
+    <article className="surface flex flex-col gap-4 p-5 sm:p-6">
+      <img src={eventImage(event)} alt="" loading="lazy" className={'h-32 w-full rounded-xl object-cover ' + (cancelled ? 'grayscale' : '')} />
       <div className="flex flex-wrap items-start justify-between gap-2.5">
-        <h2 className="min-w-0 font-display text-2xl font-bold wrap-break-word">{event.name}</h2>
+        <h2 className="min-w-0 text-xl font-bold tracking-tight wrap-break-word">{event.name}</h2>
         <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${cancelled ? 'bg-zinc-100 text-muted' : 'bg-emerald-50 text-emerald-800'}`}>
           {cancelled ? 'Cancelled' : 'Confirmed'}
         </span>
@@ -42,7 +44,7 @@ function BookingCard({ booking, now, onAction }: BookingCardProps) {
         </p>
         {event.deleted && <p className="text-sm font-semibold">Event removed from the catalog</p>}
       </div>
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-dashed border-slate-300 pt-4">
         <div>
           <p className="font-semibold">{ticketCount(booking.tickets)} · {formatPrice(booking.totalPrice)}</p>
           {booking.releasedTickets && <p className="text-xs text-muted">{ticketCount(booking.releasedTickets)} released</p>}
@@ -166,8 +168,8 @@ export function BookingsPage({ token, onSessionExpired }: ProtectedPageProps) {
   const now = useDeadlineClock(deadlines);
 
   return (
-    <main id="main-content" className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-12">
-      <h1 className="mb-8 font-display text-4xl font-bold tracking-[-0.055em] sm:text-6xl">My bookings</h1>
+    <main id="main-content" className="page-width py-8 sm:py-10">
+      <h1 className="page-title mb-7">My bookings</h1>
       {notice && <p role="status" className="mb-5 rounded-xl bg-emerald-50 px-4 py-3 font-semibold text-emerald-800">{notice}</p>}
       {state.status === 'loading' && <p role="status" className="rounded-2xl border border-line bg-white p-8 text-muted">Loading bookings…</p>}
       {state.status === 'error' && (
@@ -182,8 +184,8 @@ export function BookingsPage({ token, onSessionExpired }: ProtectedPageProps) {
             onAction={(booking, action) => setSelected({ booking, action })} />)}
         </div>
       ) : (
-        <div className="grid justify-items-center gap-3 rounded-[1.6rem] border border-line bg-white p-12 text-center">
-          <Ticket size={33} className="text-brand" aria-hidden="true" />
+        <div className="surface grid justify-items-center gap-3 px-5 py-20 text-center">
+          <span className="mb-2 rounded-full bg-mist p-5"><Ticket size={33} className="-rotate-12 text-brand" aria-hidden="true" /></span>
           <p className="font-display text-2xl font-bold">No bookings yet</p>
           <Link to="/events" className="button-primary mt-2">Explore events</Link>
         </div>

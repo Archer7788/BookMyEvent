@@ -5,13 +5,13 @@
 @theme {
   --font-sans: 'DM Sans Variable', sans-serif;
   --font-display: 'Space Grotesk Variable', sans-serif;
-  --color-canvas: #faf8f5;
-  --color-ink: #21192e;
-  --color-muted: #655c70;
-  --color-line: #e5dfe9;
-  --color-brand: #6133df;
+  --color-canvas: #f8f9fc;
+  --color-ink: #18172c;
+  --color-muted: #62647a;
+  --color-line: #e3e4ee;
+  --color-brand: #6439ed;
   --color-brand-dark: #4d20b8;
-  --color-mist: #f0eafd;
+  --color-mist: #eeeaff;
   --color-danger: #a12642;
 }
 
@@ -25,6 +25,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  button:enabled { cursor: pointer; }
+  ::selection { background: #d9ceff; color: var(--color-ink); }
+  html:has(dialog[open]) { overflow: hidden; }
+  dialog[open] { box-shadow: 0 24px 100px #15102e40; animation: appear .18s ease-out; }
+  dialog::backdrop { backdrop-filter: blur(6px); }
   :focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 3px;
@@ -32,14 +37,134 @@
 }
 
 @layer components {
+  .page-width {
+    width: min(92%, 76rem);
+    margin-inline: auto;
+  }
+
+  .site-nav {
+    @apply order-last flex w-full items-stretch justify-center gap-5 sm:order-none sm:w-auto sm:self-stretch lg:gap-9;
+  }
+
+  .site-nav a {
+    @apply relative flex min-h-12 items-center gap-2 text-sm font-semibold text-muted transition-colors;
+  }
+
+  .site-nav a:is(:hover, [aria-current]) { color: var(--color-brand); }
+  .site-nav a[aria-current]::after {
+    content: '';
+    @apply absolute inset-x-0 bottom-0 h-[3px] rounded-t-full bg-brand;
+  }
+
+  .page-title {
+    font-size: clamp(1.65rem, 3vw, 2.1rem);
+    font-weight: 780;
+    letter-spacing: -.048em;
+    line-height: 1.16;
+  }
+
+  .spotlight {
+    @apply relative isolate flex flex-col justify-center overflow-hidden text-white;
+    background-color: #170e32;
+    border-radius: clamp(1rem, 2vw, 1.6rem);
+    margin-bottom: clamp(1.7rem, 3vw, 2.5rem);
+    padding: clamp(1.4rem, 3.2vw, 2.8rem) clamp(1.4rem, 4vw, 3.4rem);
+    min-height: clamp(18rem, 26vw, 22rem);
+    box-shadow: 0 10px 22px -14px #2413496b;
+  }
+
+  .spotlight img { object-position: center 56%; filter: saturate(1.12); animation: appear .32s ease-out; }
+  .spotlight-shade {
+    background: linear-gradient(90deg, #110a27fa, #180b37ba 35%, #200d4310 80%),
+      linear-gradient(0deg, #1307288c, transparent 56%);
+  }
+
+  .spotlight-title {
+    margin: .8rem 0 1rem;
+    max-width: 14ch;
+    font-size: clamp(2.25rem, 4.55vw, 3.8rem);
+    font-weight: 780;
+    line-height: 1.02;
+    letter-spacing: -.052em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+
+  .spotlight-controls {
+    @apply absolute right-7 bottom-7 flex items-center gap-2;
+  }
+  .spotlight-controls button {
+    @apply grid size-10 place-items-center rounded-full border border-white/40 bg-white/10 backdrop-blur-md transition-colors hover:bg-white hover:text-ink;
+  }
+  .spotlight :focus-visible { outline-color: white; }
+
+  .category-row {
+    @apply -mx-1 my-3 flex items-center gap-2 overflow-x-auto p-1 sm:my-4 lg:gap-2.5;
+    scrollbar-width: none;
+  }
+
+  .category-row button {
+    @apply inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-semibold transition-colors;
+  }
+
+  .category-row button:hover { border-color: #baa5ff; color: var(--color-brand); }
+  .category-row button[aria-pressed=true] {
+    @apply border-brand bg-brand text-white;
+    box-shadow: 0 3px 8px -3px #6039ec66;
+  }
+
+  .event-card, .surface {
+    @apply min-w-0 overflow-hidden rounded-[1.2rem] border border-line bg-white;
+    box-shadow: 0 2px 4px #21164904, 0 6px 20px -12px #21164918;
+  }
+  .event-card {
+    @apply flex flex-col;
+    transition: box-shadow .22s ease, transform .22s ease;
+  }
+  @media (hover: hover) {
+    .event-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 16px 36px -16px #281a593b;
+    }
+  }
+
+  @media (max-width: 60rem) {
+    .category-row button { padding-inline: .62rem; gap: .35rem; font-size: .81rem; }
+  }
+  @media (min-width: 40rem) and (max-width: 47.99rem) {
+    .category-row { flex-wrap: wrap; }
+  }
+  @media (max-width: 51rem) {
+    .spotlight-shade { background: linear-gradient(90deg, #140a2bf2, #1a0c3a99 57%, #1d0b3a05), linear-gradient(0deg, #12052577, transparent 52%); }
+  }
+  @media (max-width: 39.99rem) {
+    .spotlight { justify-content: flex-end; min-height: 22rem; }
+    .spotlight-shade { background: linear-gradient(10deg, #110824 4%, #1a0c3abf 50%, #1a0c3a20), linear-gradient(90deg, #13062e55, transparent); }
+    .spotlight-controls { position: relative; inset: auto; margin-top: 1rem; }
+    .category-row button { padding-inline: .85rem; }
+    .site-nav { gap: 1rem; }
+    .site-nav a { gap: .3rem; font-size: .81rem; }
+  }
+  @media (max-width: 23rem) {
+    .site-nav a svg { display: none; }
+  }
+
   .field {
-    min-height: 3.125rem;
+    min-height: 2.75rem;
     width: 100%;
     border: 1px solid var(--color-line);
-    border-radius: 0.875rem;
+    border-radius: .78rem;
     background: white;
-    padding: 0.75rem 0.9rem;
+    padding: .625rem .85rem;
+    font-weight: 450;
+    transition: border-color .16s, box-shadow .16s;
     font-size: 1rem;
+  }
+
+  .field:focus {
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 3px #6637ed1a;
+    outline: none;
   }
 
   .field::placeholder {
@@ -64,20 +189,24 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    border-radius: 0.875rem;
+    border-radius: .78rem;
     padding: 0.625rem 1rem;
     font-weight: 700;
     cursor: pointer;
-    transition: background-color 150ms ease, border-color 150ms ease;
+    transition: background-color .15s, border-color .15s, box-shadow .15s, transform .15s;
   }
 
+  button:active:enabled { transform: scale(.98); }
+
   .button-primary {
-    background: var(--color-brand);
+    background-color: var(--color-brand);
+    background-image: linear-gradient(170deg, #ffffff18, transparent 70%);
+    box-shadow: inset 0 1px 1px #ffffff30, 0 3px 7px -3px #4122ad70;
     color: white;
   }
 
   .button-primary:hover:not(:disabled) {
-    background: var(--color-brand-dark);
+    background-color: var(--color-brand-dark);
   }
 
   .button-secondary {
@@ -111,11 +240,21 @@
     background: linear-gradient(180deg, #180d3310 15%, #170c3380 63%, #160b31f2 100%);
   }
 
-  @media (min-width: 64rem) {
-    .welcome-photo {
-      background-image: url('/images/welcome-concert.png');
-      background-position: 50% 45%;
-      background-size: cover;
-    }
+  .welcome-photo {
+    background-image: url('/images/welcome-concert.png');
+    background-position: 50% 45%;
+    background-size: cover;
+  }
+}
+
+@keyframes appear {
+  from { opacity: .65; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0s !important;
+    animation: none !important;
   }
 }

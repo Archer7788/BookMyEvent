@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Ticket, X } from 'lucide-react';
+import { useRef, useState, type FormEvent } from 'react';
+import { Minus, Plus, Ticket } from 'lucide-react';
 import { maxTicketsPerAccountPerEvent, ticketLimitMessage } from '../../shared/booking-limits.ts';
 import { ApiError, requestJson, type EventSummary, type BookingReceipt } from './api';
+import { ActionDialog } from './action-dialog';
+import { eventImage } from './event-art';
 import { bookingAvailability, readTicketQuantity } from './event-discovery';
 import { formatEventDate, formatPrice } from './format';
 
@@ -17,7 +19,6 @@ interface BookingDialogProps {
 }
 
 export function BookingDialog({ event, initialTickets, token, now, onDismiss, onBooked, onAvailabilityChanged, onSessionExpired }: BookingDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const submitting = useRef(false);
   const [quantity, setQuantity] = useState(String(initialTickets));
   const [busy, setBusy] = useState(false);
@@ -30,14 +31,17 @@ export function BookingDialog({ event, initialTickets, token, now, onDismiss, on
   const message = quantityExceedsLimit ? ticketLimitMessage : error;
   const available = bookingAvailability(event, now) === 'available';
 
-  useEffect(() => {
-    if (dialog.current && !dialog.current.open) dialog.current.showModal();
-  }, []);
+  const maximum = Math.min(event.seatsAvailable, maxTicketsPerAccountPerEvent);
+  const locked = busy || blocked || !available;
 
-  function dismiss() {
-    if (submitting.current) return;
-    dialog.current?.close();
-    onDismiss();
+  function changeQuantity(value: string) {
+    setQuantity(value);
+    setError('');
+  }
+
+  function stepQuantity(delta: number) {
+    const next = Math.trunc(Number(quantity)) + delta;
+    changeQuantity(String(Math.min(maximum, Math.max(1, next))));
   }
 
   async function confirm(submitEvent: FormEvent<HTMLFormElement>) {
@@ -57,7 +61,6 @@ export function BookingDialog({ event, initialTickets, token, now, onDismiss, on
       const receipt = await requestJson<BookingReceipt>(`/api/events/${encodeURIComponent(event.id)}/book`, {
         method: 'POST', token, body: { tickets, expectedTicketPrice: reviewedPrice },
       });
-      dialog.current?.close();
       onBooked(receipt);
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) {
@@ -89,33 +92,36 @@ export function BookingDialog({ event, initialTickets, token, now, onDismiss, on
   }
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="booking-title"
-      onCancel={(event) => { event.preventDefault(); dismiss(); }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[1.6rem] border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-ink/55"
-    >
-      <form onSubmit={confirm} aria-busy={busy} className="flex flex-col gap-5 p-6 sm:p-7">
-        <div className="flex items-start justify-between gap-3">
+    <ActionDialog title="Book tickets" busy={busy} onDismiss={onDismiss}>
+      <form onSubmit={confirm} aria-busy={busy} className="flex flex-col gap-5">
+        <div className="flex items-center gap-4 border-b border-line pb-5">
+          <img src={eventImage(event)} alt="" className="size-20 rounded-xl object-cover" />
           <div className="min-w-0">
-            <h2 id="booking-title" className="font-display text-2xl font-bold">Book tickets</h2>
-            <p className="mt-2 font-semibold wrap-break-word">{event.name}</p>
-            <p className="text-sm text-muted">{formatEventDate(event.startsAt)}</p>
+            <p className="text-lg leading-tight font-bold tracking-tight wrap-anywhere">{event.name}</p>
+            <p className="mt-1 text-sm text-muted">{formatEventDate(event.startsAt)}</p>
+            <p className="text-sm wrap-anywhere text-muted">{event.venue}</p>
           </div>
-          <button type="button" aria-label="Close booking" onClick={dismiss} disabled={busy} className="button-secondary px-3">
-            <X size={19} aria-hidden="true" />
-          </button>
         </div>
-        <label className="grid gap-2 text-sm font-semibold">
-          Number of tickets
-          <input name="tickets" type="number" inputMode="numeric" min="1"
-            max={Math.min(event.seatsAvailable, maxTicketsPerAccountPerEvent)} step="1" required
-            aria-invalid={quantityExceedsLimit || undefined} aria-describedby={message ? 'booking-error' : undefined}
-            className="field" value={quantity} onChange={(event) => {
-              setQuantity(event.target.value);
-              setError('');
-            }} disabled={busy || blocked || !available} />
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <label htmlFor="tickets" className="font-bold">Number of tickets</label>
+            <p className="text-sm text-muted">{reviewedPrice ? formatPrice(reviewedPrice) + ' per ticket' : 'Free admission'}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" className="button-secondary size-11 p-0" aria-label="Remove one ticket"
+              disabled={locked || Number(quantity) <= 1} onClick={() => stepQuantity(-1)}>
+              <Minus size={17} />
+            </button>
+            <input id="tickets" name="tickets" type="number" inputMode="numeric" min="1" max={maximum} step="1" required
+              aria-invalid={quantityExceedsLimit || undefined} aria-describedby={message ? 'booking-error' : undefined}
+              className="field ticket-price-input w-14 px-1 text-center font-bold" value={quantity}
+              onChange={e => changeQuantity(e.target.value)} disabled={locked} />
+            <button type="button" className="button-secondary size-11 p-0" aria-label="Add one ticket"
+              disabled={locked || Number(quantity) >= maximum} onClick={() => stepQuantity(1)}>
+              <Plus size={17} />
+            </button>
+          </div>
+        </div>
         {priceChange && (
           <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
             {tickets === null ? 'The ticket price changed.'
@@ -133,6 +139,6 @@ export function BookingDialog({ event, initialTickets, token, now, onDismiss, on
           <Ticket size={18} aria-hidden="true" /> {busy ? 'Booking…' : priceChange ? 'Confirm new total' : 'Confirm booking'}
         </button>
       </form>
-    </dialog>
+    </ActionDialog>
   );
 }
