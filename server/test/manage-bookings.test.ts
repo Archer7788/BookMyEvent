@@ -3,13 +3,14 @@ import { test } from 'node:test';
 import {
   assertApiError,
   availableSeats,
+  bookPath,
   bookTestTickets,
   cancelTestBooking,
   issueOtherMemberToken,
   myBookingsPath,
 } from './booking-fixtures.ts';
-import { createTestEvent, eventPath, withEventUsers } from './event-fixtures.ts';
-import { getWithToken, sendJson } from './test-server.ts';
+import { createTestEvent, eventPath, eventsPath, withEventUsers } from './event-fixtures.ts';
+import { getWithToken, postJson, sendJson } from './test-server.ts';
 
 test('returns only the user’s bookings and preserves their price when the event is changed or deleted', async (context) => {
   await withEventUsers(context, async ({ origin, database, adminToken, memberToken }) => {
@@ -105,6 +106,28 @@ test('refuses cancellation after the event starts without returning seats', asyn
     await assertApiError(await cancelTestBooking(origin, booking.id, memberToken), 409, 'EVENT_STARTED');
     assert.equal(availableSeats(database, event.id), 3);
     assert.equal(database.prepare('SELECT status FROM bookings WHERE id = ?').get(booking.id)?.status, 'confirmed');
+  });
+});
+
+test('closes event discovery, booking, and cancellation at the start time', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await withEventUsers(context, async ({ origin, database, adminToken, memberToken }) => {
+    const startsAt = new Date(Date.now() + 1000).toISOString();
+    const event = await createTestEvent(origin, adminToken, { startsAt, seatsAvailable: 5 });
+    const booking = await bookTestTickets(origin, event.id, 2, memberToken);
+
+    context.mock.timers.tick(1000);
+
+    for (const path of [eventsPath, `${eventsPath}/search`]) {
+      const upcoming = await getWithToken(origin, path, memberToken);
+      assert.equal(upcoming.status, 200);
+      assert.deepEqual(await upcoming.json(), { events: [] });
+    }
+    await assertApiError(await postJson(origin, bookPath(event.id), { tickets: 1 }, memberToken), 409, 'EVENT_STARTED');
+    await assertApiError(await cancelTestBooking(origin, booking.id, memberToken), 409, 'EVENT_STARTED');
+    assert.equal(availableSeats(database, event.id), 3);
+    const records = database.prepare('SELECT id, status FROM bookings').all();
+    assert.deepEqual(records.map((record) => ({ ...record })), [{ id: booking.id, status: 'confirmed' }]);
   });
 });
 

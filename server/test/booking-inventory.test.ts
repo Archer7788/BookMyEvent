@@ -70,6 +70,23 @@ test('rejects invalid ticket counts and excess demand without changing seats or 
   });
 });
 
+test('rejects a booking total outside the supported range without consuming seats', async (context) => {
+  await withEventUsers(context, async ({ origin, database, adminToken, memberToken }) => {
+    const ticketPrice = 50_000_000_000_000;
+    const event = await createTestEvent(origin, adminToken, { ticketPrice, seatsAvailable: 2 });
+
+    await assertApiError(
+      await postJson(origin, bookPath(event.id), { tickets: 2 }, memberToken), 409, 'BOOKING_TOTAL_TOO_LARGE',
+    );
+    assert.equal(availableSeats(database, event.id), 2);
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM bookings').get()?.count, 0);
+
+    const booking = await bookTestTickets(origin, event.id, 1, memberToken);
+    assert.equal(booking.totalPrice, ticketPrice);
+    assert.equal(availableSeats(database, event.id), 1);
+  });
+});
+
 test('requires authentication and refuses bookings for started, deleted, or missing events', async (context) => {
   await withEventUsers(context, async ({ origin, database, adminToken, memberToken }) => {
     const past = await createTestEvent(origin, adminToken, {

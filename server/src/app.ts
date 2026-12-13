@@ -25,6 +25,11 @@ const handleError: ErrorRequestHandler = (error: unknown, _request, response, ne
     return;
   }
 
+  if (error instanceof URIError && 'status' in error && error.status === 400) {
+    sendApiError(response, 400, 'INVALID_REQUEST', 'The request path contains invalid URL encoding.');
+    return;
+  }
+
   const type = typeof error === 'object' && error !== null && 'type' in error ? error.type : undefined;
   if (type === 'entity.parse.failed') {
     sendApiError(response, 400, 'INVALID_REQUEST', 'The request body must contain valid JSON.');

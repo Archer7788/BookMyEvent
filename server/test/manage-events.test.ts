@@ -96,6 +96,16 @@ test('requires an admin for updates and deletions and reports missing events', a
   });
 });
 
+test('returns a client error for an incorrectly encoded event ID', async (context) => {
+  await withEventUsers(context, async ({ origin, adminToken }) => {
+    const response = await deleteEvent(origin, `${eventsPath}/%`, adminToken);
+    assert.equal(response.status, 400);
+    const { error } = await response.json();
+    assert.equal(error.code, 'INVALID_REQUEST');
+    assert.match(error.message, /path/i);
+  });
+});
+
 test('lets an admin delete an event and removes it from the list and search', async (context) => {
   await withEventUsers(context, async ({ origin, database, adminToken, memberToken }) => {
     const event = await createTestEvent(origin, adminToken, { code: 'CANCELLED-CONCERT' });
