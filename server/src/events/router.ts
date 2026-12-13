@@ -25,6 +25,9 @@ export function createEventsRouter(database: DatabaseSync, { requireUser, requir
     ON CONFLICT (code) DO NOTHING
   `);
   const selectUpcomingEvents = database.prepare(`${upcomingEvents} ${startTimeOrder}`);
+  const selectManagedEvents = database.prepare(`
+    SELECT ${eventColumns} FROM events WHERE deleted_at IS NULL ${startTimeOrder}
+  `);
   const searchUpcomingEvents = database.prepare(`
     ${upcomingEvents}
       AND (:name IS NULL OR instr(event_search_text(name), event_search_text(:name)) > 0)
@@ -47,6 +50,11 @@ export function createEventsRouter(database: DatabaseSync, { requireUser, requir
   const router = Router();
   router.get('/', requireUser, (_request, response) => {
     const events = selectUpcomingEvents.all({ ':now': new Date().toISOString() }) as EventRecord[];
+    response.json({ events: events.map(serializeEvent) });
+  });
+
+  router.get('/manage', requireAdmin, (_request, response) => {
+    const events = selectManagedEvents.all() as EventRecord[];
     response.json({ events: events.map(serializeEvent) });
   });
 

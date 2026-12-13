@@ -10,6 +10,29 @@ function deleteEvent(origin: URL, path: string, token?: string): Promise<Respons
   });
 }
 
+test('lists past and upcoming events for admins and excludes deleted events', async (context) => {
+  await withEventUsers(context, async ({ origin, adminToken, memberToken }) => {
+    const now = Date.now();
+    const past = await createTestEvent(origin, adminToken, {
+      code: 'PAST-SHOW', startsAt: new Date(now - 86_400_000).toISOString(),
+    });
+    const upcoming = await createTestEvent(origin, adminToken, {
+      code: 'UPCOMING-SHOW', startsAt: new Date(now + 86_400_000).toISOString(),
+    });
+    const deleted = await createTestEvent(origin, adminToken, { code: 'DELETED-SHOW' });
+    assert.equal((await deleteEvent(origin, eventPath(deleted.id), adminToken)).status, 204);
+
+    const path = `${eventsPath}/manage`;
+    assert.equal((await fetch(new URL(path, origin))).status, 401);
+    assert.equal((await getWithToken(origin, path, memberToken)).status, 403);
+    const managed = await getWithToken(origin, path, adminToken);
+    assert.equal(managed.status, 200);
+    assert.deepEqual(await managed.json(), { events: [past, upcoming] });
+    const publicList = await getWithToken(origin, eventsPath, memberToken);
+    assert.deepEqual(await publicList.json(), { events: [upcoming] });
+  });
+});
+
 test('lets an admin update event details while preserving the seat inventory', async (context) => {
   await withEventUsers(context, async ({ origin, adminToken, memberToken }) => {
     const event = await createTestEvent(origin, adminToken, { code: 'CONCERT-UPDATE' });

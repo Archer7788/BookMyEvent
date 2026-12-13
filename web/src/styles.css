@@ -47,7 +47,8 @@
   }
 
   .button-primary,
-  .button-secondary {
+  .button-secondary,
+  .button-danger {
     display: inline-flex;
     min-height: 2.75rem;
     align-items: center;
@@ -80,8 +81,18 @@
     background: var(--color-mist);
   }
 
+  .button-danger {
+    background: var(--color-danger);
+    color: white;
+  }
+
+  .button-danger:hover:not(:disabled) {
+    background: #801b34;
+  }
+
   .button-primary:disabled,
-  .button-secondary:disabled {
+  .button-secondary:disabled,
+  .button-danger:disabled {
     cursor: not-allowed;
     opacity: 0.6;
   }

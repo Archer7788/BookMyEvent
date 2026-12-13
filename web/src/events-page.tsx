@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CircleCheck, MapPin, Ticket } from 'lucide-react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { ApiError, requestErrorMessage, requestJson, type BookingReceipt, type EventSummary } from './api';
 import { BookingDialog } from './booking-dialog';
 import { bookingAvailability, eventSearchPath } from './event-discovery';
 import { EventFilters } from './event-filters';
 import { formatEventDate, formatPrice } from './format';
+import { useDeadlineClock } from './use-deadline-clock';
 
 type EventListState =
   | { status: 'loading' }
@@ -60,11 +61,15 @@ export function EventsPage({ token, onSessionExpired }: EventsPageProps) {
   const [filters, setFilters] = useSearchParams();
   const [state, setState] = useState<EventListState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [now, setNow] = useState(Date.now);
   const [selectedEvent, setSelectedEvent] = useState<EventSummary | null>(null);
   const [confirmation, setConfirmation] = useState('');
   const path = eventSearchPath(filters);
   const events = state.status === 'ready' ? state.events : noEvents;
+  const deadlines = useMemo(() => [
+    ...events.map((event) => event.startsAt),
+    ...(selectedEvent ? [selectedEvent.startsAt] : []),
+  ], [events, selectedEvent]);
+  const now = useDeadlineClock(deadlines);
 
   useEffect(() => {
     const request = new AbortController();
@@ -72,7 +77,6 @@ export function EventsPage({ token, onSessionExpired }: EventsPageProps) {
     requestJson<{ events: EventSummary[] }>(path, { token, signal: request.signal })
       .then(({ events }) => {
         if (!request.signal.aborted) {
-          setNow(Date.now());
           setState({ status: 'ready', events });
         }
       })
@@ -87,24 +91,12 @@ export function EventsPage({ token, onSessionExpired }: EventsPageProps) {
     return () => request.abort();
   }, [path, token, onSessionExpired, attempt]);
 
-  useEffect(() => {
-    const nextStart = events.reduce((next, event) => {
-      const start = Date.parse(event.startsAt);
-      return start > now ? Math.min(start, next) : next;
-    }, Infinity);
-    if (!Number.isFinite(nextStart)) return;
-    const timeout = window.setTimeout(() => setNow(Date.now()), Math.min(2_147_483_647, Math.max(1, nextStart - Date.now())));
-    return () => window.clearTimeout(timeout);
-  }, [events, now]);
-
   function retry() {
     setAttempt((previous) => previous + 1);
   }
 
   function showBooking(event: EventSummary) {
-    const currentTime = Date.now();
-    setNow(currentTime);
-    if (bookingAvailability(event, currentTime) === 'available') setSelectedEvent(event);
+    if (bookingAvailability(event, Date.now()) === 'available') setSelectedEvent(event);
   }
 
   function bookingConfirmed({ booking, seatsAvailable }: BookingReceipt) {
@@ -127,7 +119,8 @@ export function EventsPage({ token, onSessionExpired }: EventsPageProps) {
 
       {confirmation && (
         <p role="status" className="mb-5 flex items-start gap-2 rounded-xl bg-emerald-50 px-4 py-3 font-semibold text-emerald-800">
-          <CircleCheck size={19} aria-hidden="true" className="mt-0.5 shrink-0" /> {confirmation}
+          <CircleCheck size={19} aria-hidden="true" className="mt-0.5 shrink-0" />
+          <span>{confirmation} <Link to="/bookings" className="rounded underline underline-offset-2">View my bookings</Link></span>
         </p>
       )}
 

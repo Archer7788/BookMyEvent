@@ -36,6 +36,10 @@ export interface BookingReceipt {
   seatsAvailable: number;
 }
 
+export interface BookingHistoryEntry extends Booking {
+  event: Pick<EventSummary, 'id' | 'code' | 'name' | 'venue' | 'category' | 'startsAt'> & { deleted: boolean };
+}
+
 export class ApiError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) {
     super(message);
