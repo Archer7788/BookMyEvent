@@ -59,7 +59,8 @@ export function initializeSchema(database: DatabaseSync): void {
         tickets INTEGER NOT NULL CHECK (tickets > 0),
         total_price_cents INTEGER NOT NULL CHECK (total_price_cents >= 0),
         booked_at TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled'))
+        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled')),
+        released_tickets INTEGER NOT NULL DEFAULT 0 CHECK (released_tickets >= 0 AND released_tickets < tickets)
       ) STRICT;
 
       CREATE INDEX IF NOT EXISTS bookings_by_user_and_date ON bookings (user_id, booked_at DESC, id DESC);
@@ -69,6 +70,13 @@ export function initializeSchema(database: DatabaseSync): void {
     const eventColumns = database.prepare('PRAGMA table_info(events)').all();
     if (!eventColumns.some((column) => column.name === 'deleted_at')) {
       database.exec('ALTER TABLE events ADD COLUMN deleted_at TEXT');
+    }
+    const bookingColumns = database.prepare('PRAGMA table_info(bookings)').all();
+    if (!bookingColumns.some((column) => column.name === 'released_tickets')) {
+      database.exec(`
+        ALTER TABLE bookings ADD COLUMN released_tickets INTEGER NOT NULL DEFAULT 0
+        CHECK (released_tickets >= 0 AND released_tickets < tickets)
+      `);
     }
   });
 }

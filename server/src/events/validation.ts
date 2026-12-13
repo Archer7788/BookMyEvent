@@ -1,4 +1,5 @@
 import { readEventCategory } from '../../../shared/event-categories.ts';
+import { maxTicketsPerAccountPerEvent } from '../../../shared/booking-limits.ts';
 
 export type EventDetails = {
   code: string;
@@ -20,12 +21,14 @@ type EventSearchFilters = {
   to: string | null;
   minPriceCents: number | null;
   maxPriceCents: number | null;
+  groupSize: number | null;
+  maxGroupUnitPriceCents: number | null;
 };
 
 type EventSearchResult = { value: EventSearchFilters } | { error: string };
 
 const timestampWithOffset = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
-const searchFields = ['name', 'venue', 'category', 'from', 'to', 'minPrice', 'maxPrice'] as const;
+const searchFields = ['name', 'venue', 'category', 'from', 'to', 'minPrice', 'maxPrice', 'groupSize', 'maxTotal'] as const;
 
 function readText(value: unknown, maxLength: number): string | null {
   if (typeof value !== 'string') return null;
@@ -49,7 +52,7 @@ function readTimestamp(value: unknown): string | null {
   return utc.length === 24 ? utc : null;
 }
 
-function readPriceCents(value: unknown): number | null {
+export function readPriceCents(value: unknown): number | null {
   if (typeof value !== 'number' || value < 0) return null;
   const cents = Math.round(value * 100);
   return Number.isSafeInteger(cents) && cents / 100 === value ? cents : null;
@@ -122,6 +125,17 @@ export function readEventSearch(query: Record<string, unknown>): EventSearchResu
     return { error: 'The minimum price cannot exceed the maximum price.' };
   }
 
+  const maxTotalCents = readPriceFilter(filters.maxTotal);
+  if (filters.maxTotal && maxTotalCents === null) {
+    return { error: 'Enter a nonnegative group budget with up to two decimal places.' };
+  }
+  const groupSize = filters.groupSize ? Number(filters.groupSize) : maxTotalCents === null ? null : 1;
+  if (groupSize !== null && (!Number.isInteger(groupSize) || groupSize < 1 || groupSize > maxTicketsPerAccountPerEvent)) {
+    return { error: `Enter a group size from 1 to ${maxTicketsPerAccountPerEvent} tickets.` };
+  }
+  // Compare integer cents per ticket without multiplying a potentially large price in SQLite.
+  const maxGroupUnitPriceCents = groupSize === null ? null : Math.floor((maxTotalCents ?? Number.MAX_SAFE_INTEGER) / groupSize);
+
   return {
     value: {
       name: filters.name ?? null,
@@ -131,6 +145,8 @@ export function readEventSearch(query: Record<string, unknown>): EventSearchResu
       to,
       minPriceCents,
       maxPriceCents,
+      groupSize,
+      maxGroupUnitPriceCents,
     },
   };
 }

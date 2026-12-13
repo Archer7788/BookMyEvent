@@ -13,6 +13,8 @@ export type BookingFailure =
   | 'SEAT_LIMIT_EXCEEDED'
   | 'BOOKING_NOT_FOUND'
   | 'FORBIDDEN'
+  | 'BOOKING_CHANGED'
+  | 'INVALID_RELEASE_COUNT'
   | 'BOOKING_ALREADY_CANCELLED';
 
 type Result<T> = { value: T } | { error: BookingFailure };
@@ -22,13 +24,16 @@ type BookingRecord = {
   userId: string;
   eventId: string;
   tickets: number;
+  releasedTickets: number;
   totalPriceCents: number;
   bookedAt: string;
   status: 'confirmed' | 'cancelled';
 };
 
-type Booking = Omit<BookingRecord, 'totalPriceCents'> & { totalPrice: number };
+type Booking = Omit<BookingRecord, 'totalPriceCents' | 'releasedTickets'> & { totalPrice: number; releasedTickets?: number };
 type BookingChange = { booking: Booking; seatsAvailable: number };
+type PriceChange = { currentTicketPrice: number };
+type ReleaseSelection = { tickets: number; expectedTickets: number };
 type BookingForCancellation = BookingRecord & { eventStartsAt: string; seatsAvailable: number };
 type BookingHistoryRow = BookingRecord & {
   code: string;
@@ -40,10 +45,16 @@ type BookingHistoryRow = BookingRecord & {
 };
 
 const bookingColumns = `b.id, b.user_id AS userId, b.event_id AS eventId, b.tickets,
-                        b.total_price_cents AS totalPriceCents, b.booked_at AS bookedAt, b.status`;
+                        b.released_tickets AS releasedTickets, b.total_price_cents AS totalPriceCents,
+                        b.booked_at AS bookedAt, b.status`;
 
-function serializeBooking({ totalPriceCents, ...booking }: BookingRecord): Booking {
-  return { ...booking, totalPrice: totalPriceCents / 100 };
+function serializeBooking({ tickets, releasedTickets, totalPriceCents, ...booking }: BookingRecord): Booking {
+  const remaining = tickets - releasedTickets;
+  const remainingPriceCents = (totalPriceCents / tickets) * remaining;
+  return {
+    ...booking, tickets: remaining, totalPrice: remainingPriceCents / 100,
+    ...(releasedTickets > 0 ? { releasedTickets } : {}),
+  };
 }
 
 export function createBookingService(database: DatabaseSync) {
@@ -54,10 +65,10 @@ export function createBookingService(database: DatabaseSync) {
     VALUES (?, ?, ?, ?, ?, ?)
   `);
   const countReservedSeats = database.prepare(`
-    SELECT COALESCE(SUM(tickets), 0) AS seats FROM bookings WHERE event_id = ? AND status = 'confirmed'
+    SELECT COALESCE(SUM(tickets - released_tickets), 0) AS seats FROM bookings WHERE event_id = ? AND status = 'confirmed'
   `);
   const countAccountTickets = database.prepare(`
-    SELECT COALESCE(SUM(tickets), 0) AS tickets FROM bookings
+    SELECT COALESCE(SUM(tickets - released_tickets), 0) AS tickets FROM bookings
     WHERE event_id = ? AND user_id = ? AND status = 'confirmed'
   `);
   const selectHistory = database.prepare(`
@@ -73,9 +84,10 @@ export function createBookingService(database: DatabaseSync) {
     WHERE b.id = ?
   `);
   const markCancelled = database.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?");
+  const updateReleasedTickets = database.prepare('UPDATE bookings SET released_tickets = ? WHERE id = ?');
 
-  function book(eventId: string, userId: string, tickets: number): Result<BookingChange> {
-    return runInWriteTransaction<Result<BookingChange>>(database, () => {
+  function book(eventId: string, userId: string, tickets: number, expectedPriceCents?: number): Result<BookingChange> | PriceChange {
+    return runInWriteTransaction<Result<BookingChange> | PriceChange>(database, () => {
       const event = activeEvent.get(eventId) as EventRecord | undefined;
       if (!event) return { error: 'EVENT_NOT_FOUND' };
 
@@ -85,6 +97,9 @@ export function createBookingService(database: DatabaseSync) {
       const accountTickets = Number(countAccountTickets.get(eventId, userId)?.tickets ?? 0);
       if (tickets > maxTicketsPerAccountPerEvent - accountTickets) return { error: 'TICKET_LIMIT_EXCEEDED' };
       if (tickets > event.seatsAvailable) return { error: 'INSUFFICIENT_SEATS' };
+      if (expectedPriceCents !== undefined && event.ticketPriceCents !== expectedPriceCents) {
+        return { currentTicketPrice: event.ticketPriceCents / 100 };
+      }
 
       // Keep the price at purchase in the booking record.
       const totalPriceCents = event.ticketPriceCents * tickets;
@@ -95,7 +110,7 @@ export function createBookingService(database: DatabaseSync) {
       updateSeats.run(seatsAvailable, eventId);
       insertBooking.run(id, userId, eventId, tickets, totalPriceCents, bookedAt);
 
-      const booking = serializeBooking({ id, userId, eventId, tickets, totalPriceCents, bookedAt, status: 'confirmed' });
+      const booking = serializeBooking({ id, userId, eventId, tickets, totalPriceCents, releasedTickets: 0, bookedAt, status: 'confirmed' });
       return { value: { booking, seatsAvailable } };
     });
   }
@@ -125,7 +140,7 @@ export function createBookingService(database: DatabaseSync) {
     }));
   }
 
-  function cancel(bookingId: string, userId: string): Result<BookingChange> {
+  function cancel(bookingId: string, userId: string, selection?: ReleaseSelection): Result<BookingChange> {
     return runInWriteTransaction<Result<BookingChange>>(database, () => {
       const record = selectForCancellation.get(bookingId) as BookingForCancellation | undefined;
       if (!record) return { error: 'BOOKING_NOT_FOUND' };
@@ -135,11 +150,23 @@ export function createBookingService(database: DatabaseSync) {
       if (booking.status === 'cancelled') return { error: 'BOOKING_ALREADY_CANCELLED' };
       if (eventStartsAt <= new Date().toISOString()) return { error: 'EVENT_STARTED' };
 
-      const seatsAvailable = currentSeats + booking.tickets;
-      markCancelled.run(bookingId);
+      const heldTickets = booking.tickets - booking.releasedTickets;
+      if (selection && selection.expectedTickets !== heldTickets) return { error: 'BOOKING_CHANGED' };
+      if (selection && selection.tickets >= heldTickets) return { error: 'INVALID_RELEASE_COUNT' };
+
+      const releasedNow = selection?.tickets ?? heldTickets;
+      const seatsAvailable = currentSeats + releasedNow;
+      // Leave the original quantity and purchase total intact for future releases.
+      if (selection) {
+        booking.releasedTickets += releasedNow;
+        updateReleasedTickets.run(booking.releasedTickets, bookingId);
+      } else {
+        booking.status = 'cancelled';
+        markCancelled.run(bookingId);
+      }
       updateSeats.run(seatsAvailable, booking.eventId);
 
-      return { value: { booking: serializeBooking({ ...booking, status: 'cancelled' }), seatsAvailable } };
+      return { value: { booking: serializeBooking(booking), seatsAvailable } };
     });
   }
 

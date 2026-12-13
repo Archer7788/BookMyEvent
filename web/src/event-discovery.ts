@@ -1,7 +1,7 @@
 import { maxTicketsPerAccountPerEvent } from '../../shared/booking-limits.ts';
 import type { EventSummary } from './api';
 
-export const eventFilterNames = ['name', 'venue', 'category', 'from', 'to', 'minPrice', 'maxPrice'] as const;
+export const eventFilterNames = ['name', 'venue', 'category', 'from', 'to', 'minPrice', 'maxPrice', 'groupSize', 'maxTotal'] as const;
 
 function dateBoundary(value: string, endOfDay: boolean): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
@@ -32,10 +32,17 @@ export function eventSearchPath(filters: URLSearchParams): string {
     if (name === 'from' || name === 'to') {
       query.set(name, dateBoundary(value, name === 'to'));
     } else {
-      query.set(name, name === 'minPrice' || name === 'maxPrice' ? priceQueryValue(value) : value);
+      query.set(name, name === 'minPrice' || name === 'maxPrice' || name === 'maxTotal' ? priceQueryValue(value) : value);
     }
   }
   return query.size ? `/api/events/search?${query}` : '/api/events';
+}
+
+export function groupSizeForSearch(filters: URLSearchParams): number | null {
+  const size = filters.get('groupSize')?.trim();
+  if (!size) return filters.get('maxTotal')?.trim() ? 1 : null;
+  const quantity = Number(size);
+  return Number.isInteger(quantity) && quantity >= 1 && quantity <= maxTicketsPerAccountPerEvent ? quantity : null;
 }
 
 export function bookingAvailability(event: Pick<EventSummary, 'startsAt' | 'seatsAvailable'>, now: number) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { localDateTimeValue, readEventForm, readSeatCount } from '../src/admin-event-form.ts';
+import { localDateTimeValue, readEventForm, readSeatCount, stepTicketPrice } from '../src/admin-event-form.ts';
 import { canCancelBooking } from '../src/booking-eligibility.ts';
 
 function eventForm(overrides: Record<string, string> = {}): FormData {
@@ -59,6 +59,20 @@ test('validates the admin form and seat quantities', () => {
   assert.equal(readSeatCount('0', 1), null);
   assert.equal(readSeatCount('2.5', 1), null);
   assert.equal(readSeatCount('2', 1), 2);
+});
+
+test('steps ticket prices by 100 rupees and preserves manually entered cents', () => {
+  assert.equal(stepTicketPrice('', 1), '100');
+  assert.equal(stepTicketPrice('0', 1), '100');
+  assert.equal(stepTicketPrice('299.95', 1), '399.95');
+  assert.equal(stepTicketPrice('299.95', -1), '199.95');
+  assert.equal(stepTicketPrice('49.95', -1), '0');
+  assert.equal(stepTicketPrice('0', -1), '0');
+  assert.equal(stepTicketPrice('1.001', 1), '1.001');
+
+  const manuallyEntered = readEventForm(eventForm({ ticketPrice: '149.99' }));
+  assert.ok('value' in manuallyEntered);
+  assert.equal(manuallyEntered.value.ticketPrice, 149.99);
 });
 
 test('allows cancellation only for confirmed bookings before the event starts', () => {

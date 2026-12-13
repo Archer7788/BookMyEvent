@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react';
 import { Search } from 'lucide-react';
+import { maxTicketsPerAccountPerEvent } from '../../shared/booking-limits.ts';
 import { eventCategories } from '../../shared/event-categories.ts';
 import { eventFilterNames } from './event-discovery';
 
@@ -49,12 +50,24 @@ export function EventFilters({ filters, onChange }: EventFiltersProps) {
           <input name="to" type="date" className="field min-w-0" defaultValue={filters.get('to') ?? ''} />
         </label>
         <label className="grid min-w-0 gap-2 text-sm font-semibold">
-          Min price (₹)
+          Min price per ticket
           <input name="minPrice" type="number" min="0" step="0.01" className="field min-w-0" defaultValue={filters.get('minPrice') ?? ''} />
         </label>
         <label className="grid min-w-0 gap-2 text-sm font-semibold">
-          Max price (₹)
+          Max price per ticket
           <input name="maxPrice" type="number" min="0" step="0.01" className="field min-w-0" defaultValue={filters.get('maxPrice') ?? ''} />
+        </label>
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <label className="grid min-w-0 gap-2 text-sm font-semibold">
+          Tickets for your group
+          <input name="groupSize" type="number" min="1" max={maxTicketsPerAccountPerEvent} step="1" className="field"
+            placeholder="1" defaultValue={filters.get('groupSize') ?? ''} />
+        </label>
+        <label className="grid min-w-0 gap-2 text-sm font-semibold">
+          Total group budget (₹)
+          <input name="maxTotal" type="number" min="0" step="0.01" className="field" placeholder="Any total"
+            defaultValue={filters.get('maxTotal') ?? ''} />
         </label>
       </div>
       <div className="mt-5 flex flex-wrap items-center justify-end gap-3">

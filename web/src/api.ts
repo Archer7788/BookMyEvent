@@ -27,6 +27,7 @@ export interface Booking {
   eventId: string;
   tickets: number;
   totalPrice: number;
+  releasedTickets?: number;
   bookedAt: string;
   status: 'confirmed' | 'cancelled';
 }
@@ -41,7 +42,12 @@ export interface BookingHistoryEntry extends Booking {
 }
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, public readonly code: string, message: string) {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'ApiError';
   }
@@ -73,6 +79,7 @@ export async function requestJson<T>(path: string, options: RequestOptions = {})
       response.status,
       typeof error?.code === 'string' ? error.code : 'REQUEST_FAILED',
       typeof error?.message === 'string' ? error.message : 'The request could not be completed.',
+      error?.details && typeof error.details === 'object' ? error.details : undefined,
     );
   }
 

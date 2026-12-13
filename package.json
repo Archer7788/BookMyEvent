@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
+    "demo": "npm run build && node --experimental-strip-types server/src/demo/start.ts",
     "start": "node --experimental-strip-types --env-file-if-exists=.env server/src/index.ts",
     "admin:grant": "node --experimental-strip-types --env-file-if-exists=.env server/src/auth/grant-admin.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit --project web/tsconfig.json",

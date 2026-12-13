@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bookingAvailability, eventSearchPath, readTicketQuantity } from '../src/event-discovery.ts';
+import { bookingAvailability, eventSearchPath, groupSizeForSearch, readTicketQuantity } from '../src/event-discovery.ts';
 
 test('loads the upcoming list for empty filters and encodes every search filter', () => {
   assert.equal(eventSearchPath(new URLSearchParams('name=%20&unrelated=value')), '/api/events');
@@ -53,4 +53,13 @@ test('accepts only whole ticket quantities within the available seats', () => {
 test('rejects quantities over ten even when more seats are available', () => {
   assert.equal(readTicketQuantity('10', 20), 10);
   assert.equal(readTicketQuantity('11', 20), null);
+});
+
+test('sends the group quantity and total budget as distinct search criteria', () => {
+  const filters = new URLSearchParams('groupSize=4&maxTotal=2e3&maxPrice=600');
+  assert.equal(groupSizeForSearch(filters), 4);
+  const url = new URL(eventSearchPath(filters), 'http://localhost');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { groupSize: '4', maxTotal: '2000.00', maxPrice: '600' });
+  assert.equal(groupSizeForSearch(new URLSearchParams('maxTotal=0')), 1);
+  assert.equal(groupSizeForSearch(new URLSearchParams()), null);
 });

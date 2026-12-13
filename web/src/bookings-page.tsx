@@ -2,21 +2,26 @@ import { useMemo, useRef, useState } from 'react';
 import { CalendarDays, MapPin, Ticket } from 'lucide-react';
 import { Link } from 'react-router';
 import { ActionDialog } from './action-dialog';
-import { ApiError, requestErrorMessage, requestJson, type BookingHistoryEntry } from './api';
+import { ApiError, requestErrorMessage, requestJson, type BookingHistoryEntry, type BookingReceipt } from './api';
 import { canCancelBooking } from './booking-eligibility';
 import { formatEventDate, formatPrice } from './format';
 import { useApiResource, type ProtectedPageProps } from './use-api-resource';
 import { useDeadlineClock } from './use-deadline-clock';
 
 const noBookings: BookingHistoryEntry[] = [];
+type BookingAction = 'cancel' | 'release';
+
+function ticketCount(count: number): string {
+  return `${count} ${count === 1 ? 'ticket' : 'tickets'}`;
+}
 
 interface BookingCardProps {
   booking: BookingHistoryEntry;
   now: number;
-  onCancel: (booking: BookingHistoryEntry) => void;
+  onAction: (booking: BookingHistoryEntry, action: BookingAction) => void;
 }
 
-function BookingCard({ booking, now, onCancel }: BookingCardProps) {
+function BookingCard({ booking, now, onAction }: BookingCardProps) {
   const { event } = booking;
   const cancelled = booking.status === 'cancelled';
 
@@ -39,37 +44,52 @@ function BookingCard({ booking, now, onCancel }: BookingCardProps) {
       </div>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
         <div>
-          <p className="font-semibold">{booking.tickets} {booking.tickets === 1 ? 'ticket' : 'tickets'} · {formatPrice(booking.totalPrice)}</p>
+          <p className="font-semibold">{ticketCount(booking.tickets)} · {formatPrice(booking.totalPrice)}</p>
+          {booking.releasedTickets && <p className="text-xs text-muted">{ticketCount(booking.releasedTickets)} released</p>}
           <p className="text-xs text-muted">Booked <time dateTime={booking.bookedAt}>{formatEventDate(booking.bookedAt)}</time></p>
         </div>
         {canCancelBooking(booking, now) && (
-          <button type="button" onClick={() => onCancel(booking)} className="button-secondary text-sm text-danger"
-            aria-label={`Cancel booking for ${event.name}`}>
-            Cancel booking
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {booking.tickets > 1 && (
+              <button type="button" onClick={() => onAction(booking, 'release')} className="button-secondary text-sm"
+                aria-label={`Release tickets for ${event.name}`}>
+                Release tickets
+              </button>
+            )}
+            <button type="button" onClick={() => onAction(booking, 'cancel')} className="button-secondary text-sm text-danger"
+              aria-label={`Cancel booking for ${event.name}`}>
+              Cancel booking
+            </button>
+          </div>
         )}
       </div>
     </article>
   );
 }
 
-interface CancelBookingDialogProps extends ProtectedPageProps {
+interface ManageBookingDialogProps extends ProtectedPageProps {
   booking: BookingHistoryEntry;
+  action: BookingAction;
   now: number;
   onDismiss: () => void;
-  onComplete: () => void;
+  onComplete: (message: string) => void;
   onBookingChanged: () => void;
 }
 
-function CancelBookingDialog({ booking, now, token, onDismiss, onComplete, onBookingChanged, onSessionExpired }: CancelBookingDialogProps) {
+function ManageBookingDialog({ booking, action, now, token, onDismiss, onComplete, onBookingChanged, onSessionExpired }: ManageBookingDialogProps) {
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [unavailable, setUnavailable] = useState(false);
+  const [quantity, setQuantity] = useState('1');
+  const release = action === 'release';
+  const tickets = Number(quantity);
+  const validRelease = Number.isSafeInteger(tickets) && tickets >= 1 && tickets < booking.tickets;
+  const remaining = booking.tickets - tickets;
   const eligible = canCancelBooking(booking, now) && !unavailable;
 
   async function confirm() {
-    if (submitting.current || !eligible) return;
+    if (submitting.current || !eligible || (release && !validRelease)) return;
     if (!canCancelBooking(booking, Date.now())) {
       setUnavailable(true);
       setError('This event has already started.');
@@ -81,8 +101,11 @@ function CancelBookingDialog({ booking, now, token, onDismiss, onComplete, onBoo
     setBusy(true);
     setError('');
     try {
-      await requestJson(`/api/bookings/${encodeURIComponent(booking.id)}/cancel`, { method: 'POST', token });
-      onComplete();
+      const result = await requestJson<BookingReceipt>(`/api/bookings/${encodeURIComponent(booking.id)}/${action}`, {
+        method: 'POST', token, body: release ? { tickets, expectedTickets: booking.tickets } : undefined,
+      });
+      onComplete(release ? `Released ${ticketCount(tickets)}. You still hold ${ticketCount(result.booking.tickets)}.`
+        : 'Booking cancelled. Seats returned to the event.');
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) {
         onSessionExpired();
@@ -100,16 +123,30 @@ function CancelBookingDialog({ booking, now, token, onDismiss, onComplete, onBoo
   }
 
   return (
-    <ActionDialog title="Cancel booking" busy={busy} onDismiss={onDismiss}>
+    <ActionDialog title={release ? 'Release tickets' : 'Cancel booking'} busy={busy} onDismiss={onDismiss}>
       <div className="grid gap-5">
-        <p className="text-muted">Cancel {booking.tickets} {booking.tickets === 1 ? 'ticket' : 'tickets'} for{' '}
-          <strong className="text-ink">{booking.event.name}</strong>?</p>
+        {release ? (
+          <>
+            <p className="text-muted">You hold {ticketCount(booking.tickets)} for <strong className="text-ink">{booking.event.name}</strong>.</p>
+            <label className="grid gap-2 text-sm font-semibold">
+              Tickets to release
+              <input type="number" inputMode="numeric" min="1" max={booking.tickets - 1} step="1" required className="field"
+                value={quantity} disabled={busy || !eligible} onChange={(input) => setQuantity(input.target.value)} />
+            </label>
+            <p role="status" className="rounded-xl bg-mist px-4 py-3 text-sm font-semibold">
+              {validRelease ? `You’ll keep ${ticketCount(remaining)} · ${formatPrice(booking.totalPrice / booking.tickets * remaining)} at your original price.`
+                : `Enter a number from 1 to ${booking.tickets - 1}.`}
+            </p>
+          </>
+        ) : (
+          <p className="text-muted">Cancel {ticketCount(booking.tickets)} for <strong className="text-ink">{booking.event.name}</strong>?</p>
+        )}
         {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-danger">{error}</p>}
         {!eligible && !error && <p role="status" className="text-sm text-muted">This booking can no longer be cancelled.</p>}
         <div className="flex flex-wrap justify-end gap-3">
           <button type="button" className="button-secondary" disabled={busy} onClick={onDismiss}>Keep booking</button>
-          <button type="button" className="button-danger" disabled={busy || !eligible} onClick={confirm}>
-            {busy ? 'Cancelling…' : 'Confirm cancellation'}
+          <button type="button" className="button-danger" disabled={busy || !eligible || (release && !validRelease)} onClick={confirm}>
+            {busy ? 'Updating…' : release ? 'Confirm release' : 'Confirm cancellation'}
           </button>
         </div>
       </div>
@@ -119,12 +156,12 @@ function CancelBookingDialog({ booking, now, token, onDismiss, onComplete, onBoo
 
 export function BookingsPage({ token, onSessionExpired }: ProtectedPageProps) {
   const { state, reload } = useApiResource<{ bookings: BookingHistoryEntry[] }>('/api/bookings/me', { token, onSessionExpired });
-  const [selected, setSelected] = useState<BookingHistoryEntry | null>(null);
+  const [selected, setSelected] = useState<{ booking: BookingHistoryEntry; action: BookingAction } | null>(null);
   const [notice, setNotice] = useState('');
   const bookings = state.status === 'ready' ? state.data.bookings : noBookings;
   const deadlines = useMemo(() => [
     ...bookings.filter(({ status }) => status === 'confirmed').map(({ event }) => event.startsAt),
-    ...(selected ? [selected.event.startsAt] : []),
+    ...(selected ? [selected.booking.event.startsAt] : []),
   ], [bookings, selected]);
   const now = useDeadlineClock(deadlines);
 
@@ -141,7 +178,8 @@ export function BookingsPage({ token, onSessionExpired }: ProtectedPageProps) {
       )}
       {state.status === 'ready' && (bookings.length ? (
         <div className="grid gap-5 md:grid-cols-2">
-          {bookings.map((booking) => <BookingCard key={booking.id} booking={booking} now={now} onCancel={setSelected} />)}
+          {bookings.map((booking) => <BookingCard key={booking.id} booking={booking} now={now}
+            onAction={(booking, action) => setSelected({ booking, action })} />)}
         </div>
       ) : (
         <div className="grid justify-items-center gap-3 rounded-[1.6rem] border border-line bg-white p-12 text-center">
@@ -151,10 +189,10 @@ export function BookingsPage({ token, onSessionExpired }: ProtectedPageProps) {
         </div>
       ))}
       {selected && (
-        <CancelBookingDialog booking={selected} now={now} token={token} onSessionExpired={onSessionExpired}
-          onDismiss={() => setSelected(null)} onBookingChanged={reload} onComplete={() => {
+        <ManageBookingDialog {...selected} now={now} token={token} onSessionExpired={onSessionExpired}
+          onDismiss={() => setSelected(null)} onBookingChanged={reload} onComplete={(message) => {
             setSelected(null);
-            setNotice('Booking cancelled. Seats returned to the event.');
+            setNotice(message);
             reload();
           }} />
       )}

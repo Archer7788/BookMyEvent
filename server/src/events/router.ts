@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Router } from 'express';
-import type { AuthGuards } from '../auth/authorization.ts';
+import { maxTicketsPerAccountPerEvent } from '../../../shared/booking-limits.ts';
+import type { AuthenticatedUser, AuthGuards } from '../auth/authorization.ts';
 import { runInWriteTransaction } from '../database.ts';
 import { sendApiError } from '../http-errors.ts';
 import { eventColumns, serializeEvent, type EventRecord } from './event-record.ts';
@@ -37,6 +38,14 @@ export function createEventsRouter(database: DatabaseSync, { requireUser, requir
       AND (:to IS NULL OR starts_at <= :to)
       AND (:minPrice IS NULL OR ticket_price_cents >= :minPrice)
       AND (:maxPrice IS NULL OR ticket_price_cents <= :maxPrice)
+      AND (:maxGroupUnitPrice IS NULL OR ticket_price_cents <= :maxGroupUnitPrice)
+      AND (:groupSize IS NULL OR (
+        seats_available >= :groupSize
+        AND COALESCE((
+          SELECT SUM(tickets - released_tickets) FROM bookings
+          WHERE event_id = events.id AND user_id = :userId AND status = 'confirmed'
+        ), 0) <= :ticketLimit - :groupSize
+      ))
     ${startTimeOrder}
   `);
   const findActiveEvent = database.prepare(`SELECT ${eventColumns} FROM events WHERE id = ? AND deleted_at IS NULL`);
@@ -65,7 +74,7 @@ export function createEventsRouter(database: DatabaseSync, { requireUser, requir
       return;
     }
 
-    const { name, venue, category, from, to, minPriceCents, maxPriceCents } = filters.value;
+    const { name, venue, category, from, to, minPriceCents, maxPriceCents, groupSize, maxGroupUnitPriceCents } = filters.value;
     const events = searchUpcomingEvents.all({
       ':now': new Date().toISOString(),
       ':name': name,
@@ -75,6 +84,10 @@ export function createEventsRouter(database: DatabaseSync, { requireUser, requir
       ':to': to,
       ':minPrice': minPriceCents,
       ':maxPrice': maxPriceCents,
+      ':groupSize': groupSize,
+      ':maxGroupUnitPrice': maxGroupUnitPriceCents,
+      ':userId': (response.locals.user as AuthenticatedUser).id,
+      ':ticketLimit': maxTicketsPerAccountPerEvent,
     }) as EventRecord[];
     response.json({ events: events.map(serializeEvent) });
   });

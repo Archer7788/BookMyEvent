@@ -1,7 +1,8 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { eventCategories, readEventCategory } from '../../shared/event-categories.ts';
 import { ActionDialog } from './action-dialog';
-import { localDateTimeValue, readEventForm, readSeatCount } from './admin-event-form';
+import { localDateTimeValue, readEventForm, readSeatCount, stepTicketPrice, ticketPriceStep } from './admin-event-form';
 import { ApiError, requestErrorMessage, requestJson, type EventSummary } from './api';
 import type { ProtectedPageProps } from './use-api-resource';
 
@@ -16,8 +17,14 @@ interface AdminEventDialogProps extends ProtectedPageProps {
 const actionTitles = { create: 'Add event', edit: 'Edit event', delete: 'Delete event', seats: 'Add seats' };
 
 function EventFields({ event }: { event?: EventSummary }) {
+  const priceId = useId();
+  const [ticketPrice, setTicketPrice] = useState(event?.ticketPrice.toString() ?? '');
   const predefinedCategory = readEventCategory(event?.category);
   const legacyCategory = predefinedCategory ? undefined : event?.category;
+
+  function stepPrice(direction: 1 | -1) {
+    setTicketPrice((price) => stepTicketPrice(price, direction));
+  }
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -46,10 +53,28 @@ function EventFields({ event }: { event?: EventSummary }) {
         <input name="startsAt" type="datetime-local" required className="field min-w-0"
           defaultValue={event ? localDateTimeValue(event.startsAt) : undefined} />
       </label>
-      <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
-        Ticket price (₹)
-        <input name="ticketPrice" type="number" min="0" step="0.01" required className="field" defaultValue={event?.ticketPrice} />
-      </label>
+      <div className="grid min-w-0 gap-1.5 text-sm font-semibold">
+        <label htmlFor={priceId}>Ticket price (₹)</label>
+        <div className="relative">
+          <input id={priceId} name="ticketPrice" type="number" inputMode="decimal" min="0" step="0.01" required
+            className="field ticket-price-input pr-12" value={ticketPrice} onChange={(input) => setTicketPrice(input.target.value)}
+            onKeyDown={(input) => {
+              if (input.key !== 'ArrowUp' && input.key !== 'ArrowDown') return;
+              input.preventDefault();
+              stepPrice(input.key === 'ArrowUp' ? 1 : -1);
+            }} />
+          <div className="absolute inset-y-1 right-1 flex w-9 flex-col divide-y divide-line rounded-lg border border-line bg-white">
+            <button type="button" aria-label={`Increase ticket price by ₹${ticketPriceStep}`} onClick={() => stepPrice(1)}
+              className="grid flex-1 cursor-pointer place-items-center rounded-t-lg text-muted hover:bg-mist hover:text-brand">
+              <ChevronUp size={16} aria-hidden="true" />
+            </button>
+            <button type="button" aria-label={`Decrease ticket price by ₹${ticketPriceStep}`} onClick={() => stepPrice(-1)}
+              className="grid flex-1 cursor-pointer place-items-center rounded-b-lg text-muted hover:bg-mist hover:text-brand">
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
       {!event && (
         <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
           Available seats

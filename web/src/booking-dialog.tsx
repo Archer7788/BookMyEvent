@@ -7,6 +7,7 @@ import { formatEventDate, formatPrice } from './format';
 
 interface BookingDialogProps {
   event: EventSummary;
+  initialTickets: number;
   token: string;
   now: number;
   onDismiss: () => void;
@@ -15,13 +16,15 @@ interface BookingDialogProps {
   onSessionExpired: () => void;
 }
 
-export function BookingDialog({ event, token, now, onDismiss, onBooked, onAvailabilityChanged, onSessionExpired }: BookingDialogProps) {
+export function BookingDialog({ event, initialTickets, token, now, onDismiss, onBooked, onAvailabilityChanged, onSessionExpired }: BookingDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const submitting = useRef(false);
-  const [quantity, setQuantity] = useState('1');
+  const [quantity, setQuantity] = useState(String(initialTickets));
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState('');
+  const [priceChange, setPriceChange] = useState<{ previous: number; current: number } | null>(null);
+  const reviewedPrice = priceChange?.current ?? event.ticketPrice;
   const tickets = readTicketQuantity(quantity, event.seatsAvailable);
   const quantityExceedsLimit = Number(quantity) > maxTicketsPerAccountPerEvent;
   const message = quantityExceedsLimit ? ticketLimitMessage : error;
@@ -52,7 +55,7 @@ export function BookingDialog({ event, token, now, onDismiss, onBooked, onAvaila
     setError('');
     try {
       const receipt = await requestJson<BookingReceipt>(`/api/events/${encodeURIComponent(event.id)}/book`, {
-        method: 'POST', token, body: { tickets },
+        method: 'POST', token, body: { tickets, expectedTicketPrice: reviewedPrice },
       });
       dialog.current?.close();
       onBooked(receipt);
@@ -60,6 +63,14 @@ export function BookingDialog({ event, token, now, onDismiss, onBooked, onAvaila
       if (failure instanceof ApiError && failure.status === 401) {
         onSessionExpired();
         return;
+      }
+      if (failure instanceof ApiError && failure.code === 'PRICE_CHANGED') {
+        const current = failure.details?.currentTicketPrice;
+        if (typeof current === 'number' && Number.isFinite(current) && current >= 0) {
+          setPriceChange({ previous: reviewedPrice, current });
+          onAvailabilityChanged();
+          return;
+        }
       }
       if (failure instanceof ApiError && failure.status < 500) {
         setError(failure.message);
@@ -105,14 +116,21 @@ export function BookingDialog({ event, token, now, onDismiss, onBooked, onAvaila
               setError('');
             }} disabled={busy || blocked || !available} />
         </label>
+        {priceChange && (
+          <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
+            {tickets === null ? 'The ticket price changed.'
+              : `The total changed from ${formatPrice(priceChange.previous * tickets)} to ${formatPrice(reviewedPrice * tickets)}.`}{' '}
+            Review the new total before booking.
+          </p>
+        )}
         <div className="flex justify-between gap-3 rounded-xl bg-mist px-4 py-3 font-semibold">
-          <span>Estimated total</span>
-          <span>{tickets === null ? '—' : formatPrice(event.ticketPrice * tickets)}</span>
+          <span>{priceChange ? 'New total' : 'Estimated total'}</span>
+          <span>{tickets === null ? '—' : formatPrice(reviewedPrice * tickets)}</span>
         </div>
         {message && <p id="booking-error" role="alert" className="text-sm font-semibold text-danger">{message}</p>}
         {!available && !message && <p role="status" className="text-sm font-semibold text-muted">This event is no longer available to book.</p>}
         <button type="submit" className="button-primary" disabled={busy || blocked || !available || tickets === null}>
-          <Ticket size={18} aria-hidden="true" /> {busy ? 'Booking…' : 'Confirm booking'}
+          <Ticket size={18} aria-hidden="true" /> {busy ? 'Booking…' : priceChange ? 'Confirm new total' : 'Confirm booking'}
         </button>
       </form>
     </dialog>

@@ -52,3 +52,30 @@ test('adds event deletion support to an existing database without losing events'
     database.close();
   }
 });
+
+test('migrates an existing booking with its quantity and purchase total intact', (context) => {
+  const database = openDatabase(createTemporaryDatabasePath(context));
+  try {
+    database.exec(`
+      CREATE TABLE bookings (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        tickets INTEGER NOT NULL CHECK (tickets > 0),
+        total_price_cents INTEGER NOT NULL CHECK (total_price_cents >= 0),
+        booked_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled'))
+      ) STRICT;
+      INSERT INTO bookings (id, user_id, event_id, tickets, total_price_cents, booked_at)
+      VALUES ('old-booking', 'owner', 'event', 4, 119980, '2035-06-01T12:00:00.000Z');
+    `);
+
+    initializeSchema(database);
+    initializeSchema(database);
+
+    const row = database.prepare('SELECT tickets, total_price_cents, released_tickets FROM bookings WHERE id = ?').get('old-booking');
+    assert.deepEqual({ ...row }, { tickets: 4, total_price_cents: 119980, released_tickets: 0 });
+  } finally {
+    database.close();
+  }
+});

@@ -46,6 +46,16 @@
     color: #777081;
   }
 
+  .ticket-price-input {
+    appearance: textfield;
+  }
+
+  .ticket-price-input::-webkit-inner-spin-button,
+  .ticket-price-input::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
   .button-primary,
   .button-secondary,
   .button-danger {

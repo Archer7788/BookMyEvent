@@ -3,7 +3,7 @@ import { CalendarDays, CircleCheck, MapPin, Ticket } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { ApiError, requestErrorMessage, requestJson, type BookingReceipt, type EventSummary } from './api';
 import { BookingDialog } from './booking-dialog';
-import { bookingAvailability, eventSearchPath } from './event-discovery';
+import { bookingAvailability, eventSearchPath, groupSizeForSearch } from './event-discovery';
 import { EventFilters } from './event-filters';
 import { formatEventDate, formatPrice } from './format';
 import { useDeadlineClock } from './use-deadline-clock';
@@ -15,7 +15,9 @@ type EventListState =
 
 const noEvents: EventSummary[] = [];
 
-function EventCard({ event, now, onBook }: { event: EventSummary; now: number; onBook: (event: EventSummary) => void }) {
+function EventCard({ event, groupSize, now, onBook }: {
+  event: EventSummary; groupSize: number | null; now: number; onBook: (event: EventSummary) => void;
+}) {
   const availability = bookingAvailability(event, now);
   let seatLabel = `${event.seatsAvailable} ${event.seatsAvailable === 1 ? 'seat' : 'seats'} available`;
   if (availability === 'started') seatLabel = 'Started';
@@ -40,7 +42,13 @@ function EventCard({ event, now, onBook }: { event: EventSummary; now: number; o
           </p>
         </div>
         <div className="mt-auto flex flex-wrap items-baseline justify-between gap-2.5 pt-6">
-          <p className="font-display text-xl font-bold">{formatPrice(event.ticketPrice)}</p>
+          <div>
+            <p className="font-display text-xl font-bold">
+              {groupSize ? `${formatPrice(event.ticketPrice * groupSize)} for ${groupSize} ${groupSize === 1 ? 'ticket' : 'tickets'}`
+                : formatPrice(event.ticketPrice)}
+            </p>
+            {groupSize && groupSize > 1 && <p className="text-sm text-muted">{formatPrice(event.ticketPrice)} per ticket</p>}
+          </div>
           <p className="text-sm font-semibold text-muted">{seatLabel}</p>
         </div>
         <button type="button" className="button-primary mt-4 w-full" aria-label={`Book tickets for ${event.name}`}
@@ -64,6 +72,7 @@ export function EventsPage({ token, onSessionExpired }: EventsPageProps) {
   const [selectedEvent, setSelectedEvent] = useState<EventSummary | null>(null);
   const [confirmation, setConfirmation] = useState('');
   const path = eventSearchPath(filters);
+  const groupSize = groupSizeForSearch(filters);
   const events = state.status === 'ready' ? state.events : noEvents;
   const deadlines = useMemo(() => [
     ...events.map((event) => event.startsAt),
@@ -99,15 +108,12 @@ export function EventsPage({ token, onSessionExpired }: EventsPageProps) {
     if (bookingAvailability(event, Date.now()) === 'available') setSelectedEvent(event);
   }
 
-  function bookingConfirmed({ booking, seatsAvailable }: BookingReceipt) {
+  function bookingConfirmed({ booking }: BookingReceipt) {
     if (!selectedEvent) return;
     const label = booking.tickets === 1 ? 'ticket' : 'tickets';
     setConfirmation(`Booked ${booking.tickets} ${label} for ${selectedEvent.name}. Total: ${formatPrice(booking.totalPrice)}.`);
     setSelectedEvent(null);
-    setState((current) => current.status === 'ready' ? {
-      status: 'ready',
-      events: current.events.map((event) => event.id === booking.eventId ? { ...event, seatsAvailable } : event),
-    } : current);
+    retry();
   }
 
   return (
@@ -141,12 +147,12 @@ export function EventsPage({ token, onSessionExpired }: EventsPageProps) {
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {state.events.map((event) => <EventCard event={event} now={now} onBook={showBooking} key={event.id} />)}
+          {state.events.map((event) => <EventCard event={event} groupSize={groupSize} now={now} onBook={showBooking} key={event.id} />)}
         </div>
       ))}
 
       {selectedEvent && (
-        <BookingDialog event={selectedEvent} token={token} now={now} onDismiss={() => setSelectedEvent(null)}
+        <BookingDialog event={selectedEvent} initialTickets={groupSize ?? 1} token={token} now={now} onDismiss={() => setSelectedEvent(null)}
           onBooked={bookingConfirmed} onAvailabilityChanged={retry} onSessionExpired={onSessionExpired} />
       )}
     </main>
