@@ -52,7 +52,13 @@ function AccountMenu({ user, onSignOut }: { user: Session['user']; onSignOut: ()
 function AppShell({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
   return (
     <>
-      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2">
+      <a href="#main-content" onClick={event => {
+        const main = document.getElementById('main-content');
+        if (!main) return;
+        event.preventDefault();
+        main.tabIndex = -1;
+        main.focus();
+      }} className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2">
         Skip to content
       </a>
       <header className="border-b border-line bg-white">

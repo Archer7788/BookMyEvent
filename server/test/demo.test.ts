@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { demoAdmin, seedJudgingDemo } from '../src/demo/seed.ts';
+import { demoAdmin, seedJudgingDemo, seedPublicEventCatalog } from '../src/demo/seed.ts';
 import { getWithToken, postJson, withTestServer } from './test-server.ts';
 
 test('a fresh demo provides a working admin, two example bookings, and ten varied events for new members', async (context) => {
@@ -28,5 +28,16 @@ test('a fresh demo provides a working admin, two example bookings, and ten varie
     const group = await getWithToken(origin, '/api/events/search?groupSize=4&maxTotal=2000', reviewer.token);
     const groupResults = (await group.json()).events;
     assert.ok(groupResults.length > 0 && groupResults.length < events.length);
+  });
+});
+
+test('the public demo seeds listings once and creates no demo accounts', async (context) => {
+  await withTestServer(context, async ({ database }) => {
+    seedPublicEventCatalog(database);
+    database.prepare('UPDATE events SET seats_available = 12 WHERE code = ?').run('DEMO-JAZZ');
+    seedPublicEventCatalog(database);
+    assert.equal(database.prepare('SELECT COUNT(*) AS total FROM events').get()?.total, 10);
+    assert.equal(database.prepare('SELECT COUNT(*) AS total FROM users').get()?.total, 0);
+    assert.equal(database.prepare('SELECT seats_available FROM events WHERE code = ?').get('DEMO-JAZZ')?.seats_available, 12);
   });
 });

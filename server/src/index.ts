@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.ts';
 import { openConfiguredDatabase } from './database.ts';
+import { seedPublicEventCatalog } from './demo/seed.ts';
 
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) throw new Error('Set JWT_SECRET before starting the API.');
@@ -18,7 +19,9 @@ const frontendDirectory = existsSync(new URL('../../web/dist/index.html', import
   : undefined;
 
 const database = openConfiguredDatabase();
-const server = createServer(createApp({ database, jwtSecret, frontendDirectory }));
+const frontendOrigin = process.env.FRONTEND_ORIGIN;
+const server = createServer(createApp({ database, jwtSecret, frontendDirectory, frontendOrigin }));
+if (process.env.SEED_DEMO_EVENTS === '1') seedPublicEventCatalog(database);
 server.once('close', () => database.close());
 process.once('SIGINT', () => server.close());
 process.once('SIGTERM', () => server.close());

@@ -9,5 +9,5 @@ const categoryPhotos = new Map([
 export function eventImage(event: Pick<EventSummary, 'code' | 'category'>): string {
   const demo = demoPhotos.find(photo => event.code === 'DEMO-' + photo.toUpperCase());
   const photo = demo ?? categoryPhotos.get(event.category.toLowerCase()) ?? 'other';
-  return '/images/' + photo + '.webp';
+  return import.meta.env.BASE_URL + 'images/' + photo + '.webp';
 }

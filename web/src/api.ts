@@ -60,12 +60,14 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+const apiOrigin = import.meta.env?.VITE_API_BASE_URL?.replace(/\/+$/, '') ?? '';
+
 export async function requestJson<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' });
   if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
   if (options.body) headers.set('Content-Type', 'application/json');
 
-  const response = await fetch(path, {
+  const response = await fetch(apiOrigin + path, {
     method: options.method,
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,

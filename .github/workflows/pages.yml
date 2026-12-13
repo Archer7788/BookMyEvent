@@ -1,0 +1,56 @@
+name: Deploy BookMyEvent frontend
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'shared/**'
+      - 'package*.json'
+      - '.github/workflows/pages.yml'
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    env:
+      VITE_API_BASE_URL: ${{ vars.BOOKMYEVENT_API_URL || 'https://bookmyevent-api-production.up.railway.app' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/configure-pages@v5
+        id: pages
+      - name: Check the backend URL
+        run: |
+          node -e "const value = process.env.VITE_API_BASE_URL; if (!value || !/^https:\/\/[^/]+\/?$/.test(value)) { console.error('Set the BOOKMYEVENT_API_URL repository variable to the HTTPS backend origin.'); process.exit(1) }"
+      - run: npm ci
+      - name: Build the Pages frontend
+        run: npm run build -- --mode pages --base "$PAGES_BASE"
+        env:
+          PAGES_BASE: ${{ steps.pages.outputs.base_path }}/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

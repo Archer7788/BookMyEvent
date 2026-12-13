@@ -20,27 +20,39 @@ const events = [
   { code: 'BOOKS', name: 'Kolkata Book and Zine Fair', venue: 'College Street Exhibition Hall, Kolkata', category: 'festival', days: 21, price: 150, seats: 95 },
 ];
 
+function insertDemoEvents(database: DatabaseSync): Map<string, string> {
+  const eventIds = new Map<string, string>();
+  const insertEvent = database.prepare(`
+    INSERT INTO events (id, code, name, venue, category, starts_at, ticket_price_cents, seats_available)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const today = new Date();
+  for (const event of events) {
+    const id = randomUUID();
+    const hour = event.code === 'RUN' ? 1 : 13;
+    const startsAt = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + event.days, hour)).toISOString();
+    insertEvent.run(id, `DEMO-${event.code}`, event.name, event.venue, event.category, startsAt, Math.round(event.price * 100), event.seats);
+    eventIds.set(event.code, id);
+  }
+  return eventIds;
+}
+
+export function seedPublicEventCatalog(database: DatabaseSync): void {
+  runInWriteTransaction(database, () => {
+    if (!database.prepare('SELECT 1 FROM events LIMIT 1').get()) {
+      insertDemoEvents(database);
+    }
+  });
+}
+
 export async function seedJudgingDemo(database: DatabaseSync): Promise<void> {
   const passwordHash = await hashPassword(demoAdmin.password);
   const adminId = randomUUID();
-  const eventIds = new Map<string, string>();
-
-  runInWriteTransaction(database, () => {
+  const eventIds = runInWriteTransaction(database, () => {
     database.prepare("INSERT INTO users (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, 'admin')")
       .run(adminId, 'Demo Admin', demoAdmin.email, passwordHash);
 
-    const insertEvent = database.prepare(`
-      INSERT INTO events (id, code, name, venue, category, starts_at, ticket_price_cents, seats_available)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    const today = new Date();
-    for (const event of events) {
-      const id = randomUUID();
-      const hour = event.code === 'RUN' ? 1 : 13;
-      const startsAt = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + event.days, hour)).toISOString();
-      insertEvent.run(id, `DEMO-${event.code}`, event.name, event.venue, event.category, startsAt, Math.round(event.price * 100), event.seats);
-      eventIds.set(event.code, id);
-    }
+    return insertDemoEvents(database);
   });
 
   const bookingService = createBookingService(database);

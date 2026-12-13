@@ -13,6 +13,7 @@ interface AppOptions {
   database: DatabaseSync;
   jwtSecret: string;
   frontendDirectory?: string;
+  frontendOrigin?: string;
 }
 
 const notFound: RequestHandler = (_request, response) => {
@@ -48,7 +49,7 @@ const handleError: ErrorRequestHandler = (error: unknown, _request, response, ne
   sendApiError(response, 500, 'INTERNAL_ERROR', 'The request could not be completed.');
 };
 
-export function createApp({ database, jwtSecret, frontendDirectory }: AppOptions): Express {
+export function createApp({ database, jwtSecret, frontendDirectory, frontendOrigin }: AppOptions): Express {
   const issueAccessToken = createAccessTokenSigner(jwtSecret);
   initializeSchema(database);
   const authGuards = createAuthGuards(database, jwtSecret);
@@ -56,6 +57,24 @@ export function createApp({ database, jwtSecret, frontendDirectory }: AppOptions
 
   const app = express();
   app.disable('x-powered-by');
+  if (frontendOrigin) {
+    app.use('/api', (request, response, next) => {
+      response.vary('Origin');
+      if (request.get('Origin') !== frontendOrigin) {
+        next();
+        return;
+      }
+      response.set('Access-Control-Allow-Origin', frontendOrigin);
+      if (request.method === 'OPTIONS' && request.get('Access-Control-Request-Method')) {
+        response.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
+        response.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        response.status(204).end();
+        return;
+      }
+      next();
+    });
+  }
+  app.get('/api/health', (_request, response) => response.json({ status: 'ok' }));
   app.use(express.json({ limit: '16kb' }));
   app.use('/api/auth', createAuthRouter(database, issueAccessToken));
   app.use('/api/events', createEventsRouter(database, authGuards), eventActions);
